@@ -1,0 +1,8 @@
+__pycache__/
+.venv/
+.env*
+*.pem
+*.key
+*.log
+*.elf
+*.bin
