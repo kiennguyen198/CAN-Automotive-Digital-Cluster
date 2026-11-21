@@ -6,3 +6,4 @@
 | 2 | 27/10 | hardware: add UIT display enclosure variants | vcu-case/uit/STL |
 | 3 | 08/11 | docs: document two-node CAN architecture | midterm-final-20261108 |
 | 4 | 08/11 | firmware: add STM32 GPIO blink bring-up | stm32-blink-test |
+| 5 | 21/11 | prototype: document first touchscreen HMI | ce437-hmi-preview |
