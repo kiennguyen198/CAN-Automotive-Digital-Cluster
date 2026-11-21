@@ -8,3 +8,4 @@
 | 4 | 08/11 | firmware: add STM32 GPIO blink bring-up | stm32-blink-test |
 | 5 | 21/11 | prototype: document first touchscreen HMI | ce437-hmi-preview |
 | 6 | 21/11 | prototype: show gauge startup and cockpit layout | ce437-porsche-hmi |
+| 7 | 21/11 | prototype: demonstrate vehicle 3D views and alerts | ce437-vehicle-3d, ce437-alert-animation |
