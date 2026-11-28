@@ -10,3 +10,4 @@
 | 6 | 21/11 | prototype: show gauge startup and cockpit layout | ce437-porsche-hmi |
 | 7 | 21/11 | prototype: demonstrate vehicle 3D views and alerts | ce437-vehicle-3d, ce437-alert-animation |
 | 8 | 28/11 | firmware: transmit test frames over CAN | can_test.c |
+| 9 | 28/11 | test: document CAN loss and recovery | ce437-live-can, can-lost, can-restored |
