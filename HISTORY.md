@@ -11,3 +11,4 @@
 | 7 | 21/11 | prototype: demonstrate vehicle 3D views and alerts | ce437-vehicle-3d, ce437-alert-animation |
 | 8 | 28/11 | firmware: transmit test frames over CAN | can_test.c |
 | 9 | 28/11 | test: document CAN loss and recovery | ce437-live-can, can-lost, can-restored |
+| 10 | 29/11 | firmware: map ADC input to simulated speed and lamps | lamp-pot.c |
