@@ -14,3 +14,4 @@
 | 10 | 29/11 | firmware: map ADC input to simulated speed and lamps | lamp-pot.c |
 | 11 | 30/11 | firmware: scan keypad and test hazard input | bench-inputs.c, bench-s1-hazard.elf |
 | 12 | 30/11 | firmware: read DHT11 climate samples | lamp-pot-dht.c, dht11-read.h |
+| 13 | 30/11 | firmware: add bench diagnostics | lamp-pot-diagnostics.c |
