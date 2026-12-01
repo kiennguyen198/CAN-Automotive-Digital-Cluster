@@ -19,3 +19,4 @@
 | 15 | 01/12 | feat: render gauge and 3D vehicle states | SpeedGauge.qml, VehicleScene.qml |
 | 16 | 01/12 | feat: add route view and turn cues | DriveMap.qml, TurnCue.qml |
 | 17 | 01/12 | feat: add media transport and volume controls | MediaTransport.qml, MediaVolume.qml |
+| 18 | 01/12 | feat: integrate Theater home and browser | TheaterHome.qml, TheaterBrowser.qml |
