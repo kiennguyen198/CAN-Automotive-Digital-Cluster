@@ -1,0 +1,121 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="maplibre-gl.css">
+<style>
+*{box-sizing:border-box}html,body,#map{margin:0;width:100%;height:100%}
+.car,.pin{background:#1875ed;border:3px solid white;width:20px;height:20px;border-radius:100%;box-shadow:0 0 0 5px #4285f440}
+.pin{background:#dc483f;width:17px;height:17px;box-shadow:none}
+.v2 .pin{width:24px;height:32px;border:0;border-radius:0;background:none;filter:drop-shadow(0 2px 2px #132a4666)}
+.v2 .pin::before{content:"";position:absolute;top:1px;left:1px;width:21px;height:21px;border-radius:50% 50% 50% 0;border:2px solid white;background:#ed514c;transform:rotate(-45deg)}
+.v2 .pin::after{content:"";position:absolute;left:9px;top:9px;width:7px;height:7px;border-radius:50%;background:white}
+.v2 .car.directed{width:32px;height:37px;background:none;border:0;box-shadow:none;filter:drop-shadow(0 2px 3px #16264299)}
+.v2 .car.directed>.heading{inset:0!important;clip-path:polygon(50% 0,96% 97%,50% 79%,4% 97%)!important}
+</style>
+<div id="map"></div><script src="maplibre-gl.js"></script><script src="road-style.js"></script>
+<script src="edition2/navigation-style.js"></script><script>
+const v2 = new URLSearchParams(location.search).get('ui') === '2';
+if (v2) { document.body.classList.add('v2'); prepareDrivingStyle(roadStyle); }
+const map=new maplibregl.Map({container:'map',style:roadStyle,center:[106.803,10.870],zoom:13,attributionControl:false,interactive:false,fadeDuration:0,pixelRatio:v2?Math.min(devicePixelRatio,1.5):1});
+const markers={};
+function marker(kind,p){
+ if(!p){markers[kind]?.remove();delete markers[kind];return}
+ if(!markers[kind]){let el=document.createElement('div');el.className=kind;markers[kind]=new maplibregl.Marker({element:el,anchor:v2&&kind==='pin'?'bottom':'center'}).setLngLat(p).addTo(map);return}
+ const prev=markers[kind].getLngLat();
+ if(prev.lng!==p[0] || prev.lat!==p[1]) markers[kind].setLngLat(p)
+}
+function line(points){return {type:'FeatureCollection',features:points.length>1?[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:points}}]:[]}}
+function updateRoute(points){map.getSource('trip').setData(line(points))}
+let currentNight, currentDriving;
+function nightColor(id, type) {
+    if (type === 'background') return '#19242e';
+    if (type === 'fill') {
+        if (id.startsWith('water')) return '#15384d';
+        if (/park|wood|grass|cemetery/.test(id)) return '#203d38';
+        if (id.startsWith('building')) return '#33404a';
+        return '#232f39';
+    }
+    if (id.includes('casing')) return '#15212a';
+    if (id.startsWith('waterway')) return '#234758';
+    if (/motorway|trunk|primary/.test(id)) return '#948773';
+    if (/secondary|tertiary/.test(id)) return '#667586';
+    return '#475664';
+}
+function updateTheme(night, driving) {
+    if (night !== currentNight) {
+        for (const layer of roadStyle.layers) {
+            const {id,type}=layer;
+            if (v2) {
+                for (const [key,value] of Object.entries(streetPaint(layer,night))) map.setPaintProperty(id,key,value);
+                continue;
+            }
+            const colors=type==='symbol'
+                ? {'text-color':'#e0e7eb','text-halo-color':'#1a2630'}
+                : {[type+'-color']:nightColor(id,type)};
+            if (type==='symbol' && !layer.layout?.['text-field']) continue;
+            if (!['symbol','background','fill','line'].includes(type)) continue;
+            for (const [key,color] of Object.entries(colors))
+                map.setPaintProperty(id,key,night?color:(layer.paint?.[key] ?? null));
+        }
+        if (v2) map.setPaintProperty('edge','line-color',streetPalette.edge[Number(night)]);
+        map.setPaintProperty('path','line-color',v2?streetPalette.route[Number(night)]:(night?'#69b5ff':'#538bff'));
+        currentNight=night;
+    }
+    if (driving !== currentDriving) {
+        for (const layer of roadStyle.layers.filter(l=>l.id.startsWith('poi_')))
+            map.setLayoutProperty(layer.id,'visibility',driving?'none':(layer.layout?.visibility || 'visible'));
+        if (v2) {
+            for (const id of ['label_other','highway-name-path']) map.setLayoutProperty(id,'visibility',driving?'none':'visible');
+        }
+        currentDriving=driving;
+    }
+}
+let paintedFraction = -1, paintedNight, previousCamera;
+function paintRouteProgress(fraction, night) {
+    if (!v2) return;
+    if (paintedNight === night && paintedFraction === fraction) return;
+    const theme = Number(night);
+    for (const [id, done, ahead] of [['edge','traveledRim','edge'],['path','traveled','route']]) {
+        const past = streetPalette[done][theme], next = streetPalette[ahead][theme];
+        const gradient = fraction <= 0 ? next : fraction >= 1 ? past :
+            ['step', ['line-progress'], past, fraction, next];
+        map.setPaintProperty(id, 'line-gradient', gradient);
+    }
+    paintedNight = night;
+    paintedFraction = fraction;
+}
+function updateView([x,y,z,b,car,pin,night,driving,heading,follow,fraction]) {
+    updateTheme(night,driving);
+    paintRouteProgress(fraction || 0, night);
+    const box = map.getContainer();
+    const top = follow ? Math.round(box.clientHeight * 0.34) : 0;
+    const center = follow ? car : [x,y];
+    const camera = [center[0],center[1],z,b,follow,box.clientWidth,box.clientHeight];
+    if (!previousCamera || camera.some((value, i) => value !== previousCamera[i])) {
+        const sameSize = previousCamera && camera[5] === previousCamera[5] && camera[6] === previousCamera[6];
+        if (!sameSize) map.resize();
+        const options = {center,zoom:z,bearing:b,pitch:follow?34:0,padding:{top,right:0,bottom:0,left:0}};
+        if (v2 && follow && sameSize && previousCamera[4]) map.easeTo({...options,duration:320});
+        else map.jumpTo(options);
+        previousCamera = camera;
+    }
+    marker('car',car); marker('pin',pin);
+    if (markers.car) {
+        const el=markers.car.getElement();
+        el.classList.toggle('directed',heading!=null);
+        let arrow=el.firstElementChild;
+        if (heading != null) {
+            if (!arrow) {
+                arrow=document.createElement('div');
+                arrow.className='heading';
+                arrow.style.cssText='position:absolute;inset:-6px;background:white;clip-path:polygon(50% 0,95% 100%,50% 83%,5% 100%);';
+                const fill=document.createElement('div');
+                fill.style.cssText='position:absolute;inset:4px 4px 3px;background:#1681ff;clip-path:inherit;';
+                arrow.appendChild(fill); el.appendChild(arrow);
+            }
+            arrow.style.transform='rotate('+heading+'deg)';
+        } else if (arrow) arrow.remove();
+    }
+}
+map.on('load',()=>{map.addSource('trip',{type:'geojson',data:line([]),lineMetrics:v2});
+const width=(overview,street)=>['interpolate',['linear'],['zoom'],11,overview,16,street];
+for(const [id,color,w] of [['edge','#254cbb',v2?width(6,12):8],['path','#538bff',v2?width(4,8):5]])map.addLayer({id,type:'line',source:'trip',layout:{'line-join':'round','line-cap':'round'},paint:{'line-width':w,'line-color':color}},'highway-name-minor');
+document.title='Map ready'});
+</script>
