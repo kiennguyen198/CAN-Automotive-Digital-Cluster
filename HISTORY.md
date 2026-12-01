@@ -16,3 +16,4 @@
 | 12 | 30/11 | firmware: read DHT11 climate samples | lamp-pot-dht.c, dht11-read.h |
 | 13 | 30/11 | firmware: add bench diagnostics | lamp-pot-diagnostics.c |
 | 14 | 01/12 | hmi: restore Qt dashboard and vehicle state bindings | ce437-latest.tar.gz, MainV2.qml |
+| 15 | 01/12 | feat: render gauge and 3D vehicle states | SpeedGauge.qml, VehicleScene.qml |
