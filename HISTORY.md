@@ -15,3 +15,4 @@
 | 11 | 30/11 | firmware: scan keypad and test hazard input | bench-inputs.c, bench-s1-hazard.elf |
 | 12 | 30/11 | firmware: read DHT11 climate samples | lamp-pot-dht.c, dht11-read.h |
 | 13 | 30/11 | firmware: add bench diagnostics | lamp-pot-diagnostics.c |
+| 14 | 01/12 | hmi: restore Qt dashboard and vehicle state bindings | ce437-latest.tar.gz, MainV2.qml |
