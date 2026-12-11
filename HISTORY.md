@@ -23,3 +23,4 @@
 | 19 | 01/12 | feat: expose display and device settings | EditionSettings.qml |
 | 20 | 11/12 | feat: add compact dashboard media controls | CE437-Dashboard-Island.mp4 |
 | 21 | 11/12 | feat: integrate Theater back navigation | CE437-Island-Back.mp4 |
+| 22 | 11/12 | feat: show incoming calls over media | CE437-Island-Media-Calls.mp4 |
