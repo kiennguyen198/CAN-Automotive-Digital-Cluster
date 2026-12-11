@@ -24,7 +24,44 @@ Item {
     required property bool night
 
     readonly property bool cabin: viewMode === "cabin"
-    readonly property bool ready: body.status === RuntimeLoader.Success && canopy.status === RuntimeLoader.Success
+    // RuntimeLoader imports a glTF synchronously. Spread its work across
+    // rendered frames and keep the entire car hidden until all parts are ready.
+    property bool incremental: false
+    property bool fallbackBody: false
+    readonly property bool splitBody: incremental && !fallbackBody
+    readonly property var parts: [part0, part1, part2, part3, part4, part5]
+    // On the Pi, loading the canopy first compiles too many material variants
+    // in one frame. Warm shared shaders with the wheels and smaller meshes.
+    // Each axle, canopy, door and plate gets a separate turn. Keep the nodes
+    // in their original draw order and change only when their sources load.
+    readonly property int lastStep: 5 + parts.length
+    property int progress: 0
+    readonly property int loadStep: incremental ? progress : lastStep
+    FrameAnimation {
+        running: scene.loadStep < scene.lastStep && scene.visible
+        // A render and a CAN event-loop turn between import batches.
+        onTriggered: if (currentFrame % 3 === 0) scene.progress++
+    }
+    // A quick jump to Media can hide the car before its first batch.
+    // Let that transition finish before quietly continuing the import.
+    // A visible scene always uses the normal frame-paced path above.
+    Timer {
+        id: hiddenLoad
+        property bool underway: false
+        running: scene.incremental && !scene.visible && scene.loadStep < scene.lastStep
+        interval: underway ? 170 : 900
+        repeat: true
+        onRunningChanged: if (!running) underway = false
+        onTriggered: {
+            if (scene.visible || scene.loadStep >= scene.lastStep) return
+            underway = true
+            scene.progress++
+        }
+    }
+    readonly property bool bodyReady: splitBody
+        ? parts.every(part => part.status === RuntimeLoader.Success)
+        : body.status === RuntimeLoader.Success
+    readonly property bool ready: bodyReady && canopy.status === RuntimeLoader.Success
                                   && door.status === RuntimeLoader.Success && wheels.every(wheel => wheel.ready)
                                   && (!showRearPlate || rearPlate.status === RuntimeLoader.Success)
     readonly property bool failed: body.status === RuntimeLoader.Error || canopy.status === RuntimeLoader.Error
@@ -32,7 +69,8 @@ Item {
                                    || (showRearPlate && rearPlate.status === RuntimeLoader.Error)
     readonly property var wheels: [frontLeft, frontRight, rearLeft, rearRight]
     property real wheelAngle: 0
-    readonly property bool canOrbit: ready && allowOrbit && turnSide === 0 && !reverseAssist && !doorOpen && !driverBeltWarning
+    property bool interactionBlocked: false
+    readonly property bool canOrbit: !interactionBlocked && ready && allowOrbit && turnSide === 0 && !reverseAssist && !doorOpen && !driverBeltWarning
                                      && !passengerBeltWarning && cabinReveal < 0.02
                                      && !(automaticFlight && cameraMove.running)
                                      && (signalAvailable || !hasTelemetry)
@@ -266,8 +304,9 @@ Item {
         anchors.fill: parent
         camera: vehicleCamera
         // Supersample the 3D layer while keeping the cluster text at native resolution.
-        explicitTextureWidth: Math.ceil(width * 1.5 * Screen.devicePixelRatio)
-        explicitTextureHeight: Math.ceil(height * 1.5 * Screen.devicePixelRatio)
+        readonly property real supersample: Qt.platform.os === "linux" ? 1.2 : 1.5
+        explicitTextureWidth: Math.ceil(width * supersample * Screen.devicePixelRatio)
+        explicitTextureHeight: Math.ceil(height * supersample * Screen.devicePixelRatio)
         visible: !scene.failed
         opacity: scene.ready ? 1 : 0.001
         Behavior on opacity { NumberAnimation { duration: 200 } }
@@ -277,7 +316,7 @@ Item {
             antialiasingMode: SceneEnvironment.MSAA
             antialiasingQuality: scene.lowProfile && Qt.platform.os === "windows" ? SceneEnvironment.High : SceneEnvironment.Medium
             tonemapMode: SceneEnvironment.TonemapModeFilmic
-            lightProbe: Texture { source: "models/studio-small-03.hdr" }
+            lightProbe: Texture { source: "models/studio-small-03.ktx" }
             probeExposure: scene.lowProfile ? 0.82 : 0.69
             probeOrientation: Qt.vector3d(0, -50, 0)
             probeHorizon: 0.30
@@ -331,15 +370,32 @@ Item {
                 diffuseMap: Texture { source: "models/contact-shadow.png" }
             }
         }
+        component BodyPart: RuntimeLoader {
+            required property int part
+            required property int batch
+            scale: Qt.vector3d(100, 100, 100)
+            source: scene.splitBody && scene.loadStep >= batch
+                    ? "models/porsche/body-stage-" + part + ".gltf" : ""
+            onStatusChanged: if (status === RuntimeLoader.Error) {
+                console.warn("Loading original body instead:", errorString)
+                Qt.callLater(() => { scene.fallbackBody = true })
+            }
+        }
+        BodyPart { id: part0; part: 0; batch: 2 }
+        BodyPart { id: part1; part: 1; batch: 9 }
+        BodyPart { id: part2; part: 2; batch: 3 }
+        BodyPart { id: part3; part: 3; batch: 11 }
+        BodyPart { id: part4; part: 4; batch: 4 }
+        BodyPart { id: part5; part: 5; batch: 5 }
         RuntimeLoader {
             id: body
-            source: scene.lowProfile ? "models/porsche/body-v2.gltf" : "models/porsche/body.glb"
+            source: scene.splitBody ? "" : scene.lowProfile ? "models/porsche/body-v2.gltf" : "models/porsche/body.glb"
             scale: Qt.vector3d(100, 100, 100)
             onStatusChanged: if (status === RuntimeLoader.Error) console.warn(errorString)
         }
         RuntimeLoader {
             id: canopy
-            source: "models/porsche/canopy.glb"
+            source: scene.loadStep >= 6 ? "models/porsche/canopy.glb" : ""
             scale: Qt.vector3d(100, 100, 100)
             // Reveal the seats once the camera can see down into the cabin.
             readonly property real cutaway: Math.max(0, Math.min(1, (scene.pitch - 34) / 22,
@@ -351,7 +407,7 @@ Item {
         RuntimeLoader {
             id: rearPlate
             objectName: "vehicleRearPlate"
-            source: scene.showRearPlate ? "models/porsche/rear-plate-911.glb" : ""
+            source: scene.showRearPlate && scene.loadStep >= 10 ? "models/porsche/rear-plate-911.glb" : ""
             scale: Qt.vector3d(100, 100, 100)
             onStatusChanged: if (status === RuntimeLoader.Error) console.warn(errorString)
         }
@@ -366,7 +422,7 @@ Item {
             RuntimeLoader {
                 id: door
                 // Its glTF origin is the hinge, not the center of the vehicle.
-                source: "models/porsche/driver-door.glb"
+                source: scene.loadStep >= 7 ? "models/porsche/driver-door.glb" : ""
                 scale: Qt.vector3d(100, 100, 100)
                 onStatusChanged: if (status === RuntimeLoader.Error) console.warn(errorString)
             }
@@ -388,7 +444,7 @@ Item {
 
             RuntimeLoader {
                 id: geometry
-                source: wheel.model
+                source: scene.loadStep >= (wheel.z > 0 ? 1 : 8) ? wheel.model : ""
                 scale: Qt.vector3d(100, 100, 100)
                 onStatusChanged: if (status === RuntimeLoader.Error) console.warn(errorString)
             }
@@ -477,6 +533,7 @@ Item {
             const ctx = getContext("2d")
             ctx.reset()
             ctx.clearRect(0, 0, width, height)
+            if (!isFinite(spread) || spread <= 0) return
             const halo = ctx.createRadialGradient(spread, spread, 0, spread, spread, spread)
             halo.addColorStop(0, "#ffffff")
             halo.addColorStop(strong ? 0.15 : 0.11, "#faffffff")
@@ -660,5 +717,3 @@ Item {
         onDoubleTapped: scene.adjustZoom(scene.orbitDistance > 495 ? 465 : 620, false)
     }
 }
-
-

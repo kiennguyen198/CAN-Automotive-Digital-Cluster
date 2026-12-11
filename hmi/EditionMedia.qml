@@ -10,176 +10,191 @@ Item {
     required property var prefs
     readonly property bool radio: host.lastAudioTab === 1
     readonly property var station: host.stations.find(s => s.name === prefs.last) || host.stations[0]
-    readonly property int currentIndex: host.music.index
-    readonly property var track: host.library[Math.max(0, currentIndex)] || ({})
-    readonly property color accent: host.night ? "#a3ccf2" : "#235f97"
-    readonly property bool live: radio && player.playing && player.mediaStatus !== MediaPlayer.StalledMedia
-                                 && (player.mediaStatus === MediaPlayer.BufferedMedia || player.position > 0)
-    readonly property string radioStatus: player.errorString ? "Stream unavailable" : live ? "●  LIVE" : player.playing ? "Connecting…" : "Internet radio"
+    readonly property color accent: host.night ? "#ff8999" : "#aa1734"
+    readonly property bool live: radio && (player === previewRadioRelay ? player.playing : player.playing && player.mediaStatus !== MediaPlayer.StalledMedia
+                                 && (player.mediaStatus === MediaPlayer.BufferedMedia || player.position > 0))
+    readonly property string radioStatus: host.radioNotice || (player.errorString ? "Stream unavailable" : live ? "Live" : (player.playing || (player === previewRadioRelay && player.loading)) ? "Connecting…" : "Internet radio")
     component Copy: Text {
         color: media.host.ink; font.pixelSize: 15
         elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
     }
-    component Art: Rectangle {
-        id: art
-        required property string url
-        color: media.host.surface; radius: 7; clip: true
-        HmiIcon { visible: cover.status !== Image.Ready; anchors.centerIn: parent; width: Math.min(45,parent.width*0.4); height: width; kind: "music"; tint: media.host.muted }
-        Image {
-            id: cover; anchors.fill: parent; source: art.url; asynchronous: true
-            fillMode: Image.PreserveAspectCrop
-            sourceSize: art.width > 80 ? Qt.size(300,300) : Qt.size(88,88)
-        }
+    function changeStation(delta) {
+        const stations = host.favoritesOnly ? host.stations.filter(s=>prefs.favorites.includes(s.name)) : host.stations
+        if (!stations.length || host.callFocus) return
+        const i=stations.findIndex(s=>s.name===station.name)
+        host.tuneRadio(stations[i < 0 ? 0 : (i + delta + stations.length) % stations.length])
     }
-    component Transport: MediaTransport { dark: media.host.night }
-
     RowLayout {
-        anchors.fill: parent; anchors.margins: media.radio ? 1 : 4; spacing: 12
+        visible: media.radio
+        anchors.fill: parent; anchors.margins: 2; spacing: 16
         Rectangle {
-            visible: media.radio; Layout.preferredWidth: 365; Layout.fillHeight: true; Layout.fillWidth: true
-            radius: 9; border.color: "#592331"
+            id: tuner
+            Layout.preferredWidth: 365; Layout.fillHeight: true; Layout.fillWidth: true
+            radius: 19; border.color: "#70303a"
             gradient: Gradient {
-                GradientStop { position: 0; color: "#400c19" }
-                GradientStop { position: 0.55; color: "#200911" }
-                GradientStop { position: 1; color: "#350a15" }
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: "#580b20" }
+                GradientStop { position: 0.48; color: "#2d0714" }
+                GradientStop { position: 1; color: "#1b060e" }
+            }
+            Rectangle {
+                anchors.fill: parent; anchors.margins: 1; radius: 18
+                gradient: Gradient {
+                    GradientStop { position: 0; color: "#16380819" }
+                    GradientStop { position: .20; color: "#00380819" }
+                    GradientStop { position: .49; color: "#9e390917" }
+                    GradientStop { position: .68; color: "#ff260912" }
+                    GradientStop { position: 1; color: "#ff450819" }
+                }
             }
             ColumnLayout {
-                anchors.fill: parent; anchors.margins: 10; spacing: 4
-                Item {
-                    Layout.fillWidth: true; Layout.fillHeight: true
-                    Image { anchors.fill: parent; source: media.radio ? "edition2/vov.png" : ""; fillMode: Image.Stretch; mipmap: true }
+                anchors.fill: parent; anchors.margins: 3; spacing: 0
+                Item { Layout.fillHeight: true }
+                Image {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: width * 267 / 739
+                    Layout.maximumHeight: Math.max(80, media.height - 150)
+                    source: media.radio ? "edition2/vov-blended.png" : ""
+                    fillMode: Image.PreserveAspectFit; mipmap: true; smooth: true
                 }
-                Copy { Layout.alignment: Qt.AlignHCenter; text: media.radioStatus; color: "#ffcbd3"; font.pixelSize: 12 }
-                Copy { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: media.station.name; color: "white"; font.pixelSize: 19; font.weight: Font.DemiBold }
-                Transport {
-                    objectName: "radioPlaybackV2"; primary: true; dark: true
-                    Layout.alignment: Qt.AlignHCenter | Qt.AlignBottom
-                    kind: media.player.playing ? "stop" : "play"
-                    Accessible.name: media.player.playing ? "Stop live radio" : "Play live radio"
-                    onClicked: media.player.playing ? media.player.stop() : media.host.tuneRadio(media.station)
+                Item { Layout.preferredHeight: 11 }
+                Row {
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: 8
+                    MusicSpectrum {
+                        width: 41; height: 18; radio: true; playing: visible
+                        visible: media.live; anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Copy {
+                        width: Math.min(implicitWidth, tuner.width-44)
+                        text: media.radioStatus; color: "#ffbccc"; font.pixelSize: 13
+                        font.weight: Font.Medium
+                    }
                 }
-            }
-        }
-        Rectangle {
-            visible: !media.radio
-            Layout.preferredWidth: 421; Layout.fillWidth: true; Layout.fillHeight: true
-            color: media.host.panel; border.color: media.host.line; radius: 14
-            ColumnLayout {
-                anchors.fill: parent; anchors.margins: 18; spacing: 4
+                Item { Layout.preferredHeight: 4 }
+                Copy {
+                    Layout.fillWidth: true; Layout.leftMargin: 8; Layout.rightMargin: 8
+                    horizontalAlignment: Text.AlignHCenter; text: media.station.name; color: "white"
+                    font.pixelSize: 19; font.weight: Font.DemiBold; minimumPixelSize: 16; fontSizeMode: Text.Fit
+                }
+                Item { Layout.preferredHeight: 15 }
                 RowLayout {
-                    Layout.fillWidth: true; Layout.fillHeight: true; spacing: 16
-                    Item {
-                        readonly property real side: Math.max(64, Math.min(160,media.width*0.195,media.height-154))
-                        Layout.preferredWidth: side; Layout.preferredHeight: side
-                        Art { anchors.fill: parent; url: media.track.artwork || "" }
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: 20
+                    MediaTransport {
+                        kind: "skip-back"; dark: true
+                        objectName: "radioPrevious"; Accessible.name: "Previous station"
+                        onClicked: media.changeStation(-1)
                     }
-                    ColumnLayout {
-                        Layout.fillWidth: true; spacing: 5
-                        Copy {
-                            Layout.fillWidth: true; color: media.accent; font.pixelSize: 13; font.weight: Font.DemiBold
-                            text: media.host.music.playing ? "Now playing" : media.currentIndex >= 0 ? "Paused" : "Ready to play"
+                    Basic.Button {
+                        id: listen
+                        objectName: "radioPlaybackV2"
+                        implicitWidth: 56; implicitHeight: 56; padding: 0
+                        readonly property bool stoppable: media.player.playing || (media.player === previewRadioRelay && media.player.loading) || media.host.radioNotice === "Connecting..."
+                        Accessible.name: stoppable ? "Stop live radio" : "Play live radio"
+                        enabled: !media.host.callFocus
+                        background: Rectangle {
+                            radius: width/2; color: listen.down ? "#ffcfd7" : "#fafafa"
+                            border.color: listen.visualFocus ? media.accent : "transparent"
                         }
-                        Copy {
-                            Layout.fillWidth: true; font.pixelSize: 24; font.weight: Font.DemiBold
-                            wrapMode: Text.Wrap; maximumLineCount: 3
-                            text: media.track.title || "No tracks"
+                        HmiIcon {
+                            width: 28; height: 28; anchors.centerIn: parent
+                            anchors.horizontalCenterOffset: listen.stoppable ? 0 : 1
+                            kind: listen.stoppable ? "stop" : "play"; tint: "#4d0c1b"
                         }
-                        Copy {
-                            Layout.fillWidth: true; color: media.host.muted
-                            text: media.track.artist || "Local library"
-                        }
-                        Basic.Button {
-                            visible: !!media.track.store; text: "Apple Music ↗"; Accessible.name: "Open in Apple Music"
-                            leftPadding: 0; implicitHeight: 36
-                            contentItem: Copy { text: parent.text; font.pixelSize: 12; color: media.host.muted }
-                            background: Rectangle { color: "transparent"; border.color: parent.visualFocus ? media.accent : "transparent" }
-                            onClicked: Qt.openUrlExternally(media.track.store)
-                        }
+                        onClicked: stoppable ? media.host.stopMedia() : media.host.tuneRadio(media.station)
+                    }
+                    MediaTransport {
+                        kind: "skip-forward"; dark: true
+                        objectName: "radioNext"; Accessible.name: "Next station"
+                        onClicked: media.changeStation(1)
                     }
                 }
-                RowLayout {
-                    Layout.fillWidth: true; spacing: 7
-                    Copy { text: media.host.duration(media.host.music.position); font.pixelSize: 12; color: media.host.muted }
-                    MediaSlider {
-                        id: seek; dark: media.host.night; scrub: true; implicitHeight: 40
-                        Accessible.name: "Track position"; Layout.fillWidth: true; enabled: media.host.music.duration>0
-                        Binding { target: seek; property: "value"; when: !seek.pressed; value: media.host.music.duration ? media.host.music.position / media.host.music.duration : 0 }
-                        onMoved: dashboard.seek(value)
-                    }
-                    Copy { text: media.host.music.duration>0 ? media.host.duration(media.host.music.duration) : "–:––"; font.pixelSize: 12; color: media.host.muted }
-                }
-                RowLayout {
-                    Layout.alignment: Qt.AlignHCenter | Qt.AlignBottom; spacing: 14
-                    Transport { objectName: "musicPreviousV2"; kind: "previous"; Accessible.name: "Previous"; enabled: media.currentIndex>0; onClicked: dashboard.select(media.currentIndex-1) }
-                    Transport {
-                        objectName: "musicPlaybackV2"; primary: true
-                        kind: media.host.music.playing ? "pause" : "play"
-                        enabled: media.host.library.length>0; Accessible.name: kind==="play" ? "Play" : "Pause"
-                        onClicked: dashboard.playback()
-                    }
-                    Transport { objectName: "musicNextV2"; kind: "next"; Accessible.name: "Next"; enabled: media.currentIndex+1<media.host.library.length; onClicked: dashboard.select(media.currentIndex+1) }
-                }
+                Item { Layout.fillHeight: true }
             }
         }
         ColumnLayout {
-            Layout.preferredWidth: media.radio ? 390 : 289; Layout.fillWidth: true; Layout.fillHeight: true; spacing: media.radio ? 5 : 4
+            Layout.preferredWidth: 390; Layout.fillWidth: true; Layout.fillHeight: true; spacing: 6
             RowLayout {
                 Layout.fillWidth: true; Layout.preferredHeight: 39
-                Copy { Layout.fillWidth: true; text: media.radio ? "STATIONS" : "Library"; font.pixelSize: media.radio ? 13 : 19; font.letterSpacing: media.radio ? 3 : 0; font.weight: Font.DemiBold }
+                Copy { Layout.fillWidth: true; Layout.topMargin: media.host.ringing ? 6 : 0; text: "Stations"; font.pixelSize: 20; font.weight: Font.DemiBold }
                 Basic.Button {
                     id: filter; visible: media.radio; enabled: media.prefs.favorites.length>0
-                    text: "☆   Favorites"; Accessible.name: "Filter favorite stations"; implicitHeight: 40
+                    text: "Favorites"; Accessible.name: "Filter favorite stations"; implicitHeight: 42; implicitWidth: 114
                     onClicked: media.host.favoritesOnly=!media.host.favoritesOnly
-                    contentItem: Copy { text: filter.text; font.pixelSize: 13; color: media.host.favoritesOnly ? media.accent : media.host.muted; horizontalAlignment: Text.AlignHCenter }
-                    background: Rectangle { anchors.fill: parent; anchors.margins: 4; radius: 7; color: media.host.favoritesOnly ? media.host.surface : "transparent"; border.color: filter.visualFocus ? media.accent : media.host.line }
+                    contentItem: Item {
+                        Row {
+                            anchors.centerIn: parent; spacing: 5
+                            HmiIcon { width: 17; height: 17; kind: media.host.favoritesOnly ? "star-fill" : "star"; tint: media.host.favoritesOnly ? media.accent : media.host.muted }
+                            Copy { text: filter.text; font.pixelSize: 13; color: media.host.favoritesOnly ? media.accent : media.host.muted }
+                        }
+                    }
+                    background: Rectangle { anchors.fill: parent; anchors.margins: 3; radius: 18; color: media.host.favoritesOnly ? media.host.surface : "transparent"; border.color: filter.visualFocus ? media.accent : media.host.line }
                 }
             }
             ListView {
-                id: list; Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: media.radio ? 8 : 3
+                id: list; Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 6
                 reuseItems: true; boundsBehavior: Flickable.StopAtBounds
-                model: media.radio ? (media.host.favoritesOnly ? media.host.stations.filter(s=>media.prefs.favorites.includes(s.name)) : media.host.stations) : media.host.library
+                model: (media.host.favoritesOnly ? media.host.stations.filter(s=>media.prefs.favorites.includes(s.name)) : media.host.stations)
                 delegate: Rectangle {
                     id: entry
                     required property var modelData
                     required property int index
-                    readonly property bool current: media.radio ? modelData.name===media.station.name : index===media.currentIndex
-                    width: list.width; height: media.radio ? Math.max(58,Math.min(79,(list.height-18)/3)) : 55; radius: 8
-                    color: media.radio ? (current ? (media.host.night ? "#381722" : "#f5dce3") : media.host.panel) : current ? media.host.surface : "transparent"
-                    border.color: media.radio ? media.host.line : "transparent"
+                    readonly property bool current: modelData.name===media.station.name
+                    width: list.width; height: Math.max(48,Math.min(80,(list.height-18)/4)); radius: 14
+                    color: current ? (media.host.night ? "#361924" : "#fff0f2") : media.host.panel
+                    border.color: current ? Qt.alpha(media.accent,.55) : media.host.line
                     Basic.Button {
-                        id: pick; anchors.fill: parent; anchors.rightMargin: media.radio ? 44 : 0
-                        padding: 6; Accessible.name: media.radio ? entry.modelData.name || "" : entry.modelData.title || ""
-                        background: Rectangle { radius: 8; color: pick.down ? media.host.surface : "transparent"; border.color: pick.visualFocus ? media.accent : "transparent" }
-                        onClicked: media.radio ? media.host.tuneRadio(entry.modelData) : dashboard.select(entry.index)
+                        id: pick; objectName: "musicRow" + entry.index; anchors.fill: parent; anchors.rightMargin: 44
+                        padding: 8; Accessible.name: entry.modelData.name || ""
+                        background: Rectangle { radius: 14; color: pick.down ? media.host.surface : "transparent"; border.color: pick.visualFocus ? media.accent : "transparent" }
+                        onClicked: media.host.tuneRadio(entry.modelData)
                         contentItem: RowLayout {
                             spacing: 10
-                            Art { visible: !media.radio; Layout.preferredWidth: 40; Layout.preferredHeight: 40; url: entry.modelData.artwork || "" }
                             Rectangle {
-                                visible: media.radio; Layout.preferredWidth: 46; Layout.preferredHeight: 42; radius: 6; color: "#e9ebee"
+                                Layout.preferredWidth: 49; Layout.preferredHeight: Math.min(38,entry.height-12); radius: 9; color: "#f6f7f8"; border.color: "#17071a2c"
                                 Copy { anchors.centerIn: parent; text: (entry.modelData.name || "").split(" ")[0]; color: "#aa182a"; font.pixelSize: 14; font.bold: true; font.italic: true }
                             }
                             ColumnLayout {
                                 Layout.fillWidth: true; spacing: 1
-                                Copy { Layout.fillWidth: true; text: media.radio ? entry.modelData.name || "" : entry.modelData.title || ""; font.pixelSize: 15; font.weight: Font.DemiBold; maximumLineCount: 2; wrapMode: Text.Wrap }
-                                Copy { visible: !media.radio && !!entry.modelData.artist; Layout.fillWidth: true; text: entry.modelData.artist || ""; color: media.host.muted; font.pixelSize: 12 }
+                                Copy { Layout.fillWidth: true; text: entry.modelData.name.replace(/^VOV[0-9]? *(· *)?/,""); font.pixelSize: 16; font.weight: entry.current ? Font.DemiBold : Font.Medium; maximumLineCount: 1 }
                             }
                         }
                     }
                     Basic.Button {
-                        id: star; visible: media.radio; anchors.right: parent.right; height: parent.height; width: 44
+                        id: star; objectName: "favoriteTrack" + entry.index; anchors.right: parent.right; height: parent.height; width: 44
                         readonly property bool favorite: media.prefs.favorites.includes(entry.modelData.name)
-                        Accessible.name: "Favorite " + (entry.modelData.name || "")
-                        contentItem: Copy { text: star.favorite ? "★" : "☆"; color: star.favorite ? media.accent : media.host.muted; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 20 }
+                        Accessible.name: "Favorite " + (entry.modelData.name || entry.modelData.title || "")
+                        contentItem: Item { HmiIcon { anchors.centerIn: parent; width: 21; height: 21; kind: star.favorite ? "star-fill" : "star"; tint: star.favorite ? media.accent : media.host.muted } }
                         background: Rectangle { radius: 8; color: star.down ? media.host.surface : "transparent"; border.color: star.visualFocus ? media.accent : "transparent" }
-                        onClicked: media.prefs.favorites = favorite ? media.prefs.favorites.filter(n=>n!==entry.modelData.name) : media.prefs.favorites.concat([entry.modelData.name])
+                        onClicked: {
+                                media.prefs.favorites = favorite ? media.prefs.favorites.filter(n=>n!==entry.modelData.name) : media.prefs.favorites.concat([entry.modelData.name])
+                        }
                     }
                 }
             }
-            Copy { visible: !media.radio && (!!media.host.music.error || !media.host.library.length); Layout.fillWidth: true; wrapMode: Text.Wrap; text: media.host.music.error || "No tracks available"; font.pixelSize: 13 }
             MediaVolume {
-                Layout.fillWidth: true; Layout.bottomMargin: media.radio ? 10 : 18
-                dark: media.host.night; sliderName: media.radio ? "radioVolumeV2" : "musicVolumeV2"
+                Layout.fillWidth: true; radius: 14; color: media.host.panel; border.color: media.host.line
+                dark: media.host.night; sliderName: "radioVolumeV2"
             }
+        }
+    }
+
+    property alias spotify: spotifyPanel.item
+    Loader {
+        id: spotifyPanel
+        anchors.fill: parent
+        visible: !media.radio && !media.host.theaterOpen
+        enabled: !media.host.callFocus
+        active: true
+        source: "SpotifyBrowser.qml"
+        onLoaded: {
+            item.night = Qt.binding(() => media.host.night)
+            item.hmiAwake = Qt.binding(() => !media.host.startOverlayVisible)
+            item.playbackBlocked = Qt.binding(() => media.host.callFocus || media.host.radioPlaying
+                || media.host.radioNotice === "Connecting..." || !!(previewRadioRelay && previewRadioRelay.loading)
+                || media.host.videoSession || (media.host.theaterOpen && media.host.theaterView === "web"))
+            item.inTheater = Qt.binding(() => media.host.theaterOpen && media.host.theaterView === "home")
         }
     }
 }

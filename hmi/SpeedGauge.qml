@@ -21,6 +21,7 @@ Item {
     readonly property real sweep: 244 * Math.PI / 180
     property real indicated: Math.max(0, Math.min(speed, 300))
     property real startupPosition: 0
+    readonly property bool sweeping: startupSweep.running
     readonly property real needlePosition: startupSweep.running ? startupPosition : indicated
 
     Behavior on indicated {
@@ -101,6 +102,7 @@ Item {
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
         onPaint: {
+            if (gauge.roundDial) return
             const ctx = getContext("2d")
             ctx.reset()
             ctx.clearRect(0, 0, width, height)
@@ -229,7 +231,7 @@ Item {
             x: gauge.dialX + gauge.radius * 0.795 * Math.cos(angle)
             y: gauge.dialY + gauge.radius * 0.795 * Math.sin(angle)
             rotation: angle * 180 / Math.PI
-            visible: gauge.signalAvailable
+            visible: gauge.signalAvailable || gauge.sweeping
             opacity: Math.max(0, Math.min(1, gauge.needlePosition / 10 - index))
             Rectangle {
                 anchors.centerIn: parent
@@ -245,7 +247,7 @@ Item {
     Item {
         x: gauge.dialX
         y: gauge.dialY
-        visible: !gauge.roundDial && gauge.signalAvailable
+        visible: !gauge.roundDial && (gauge.signalAvailable || gauge.sweeping)
         rotation: (gauge.start + gauge.sweep * gauge.needlePosition / 300) * 180 / Math.PI
         Canvas {
             id: needleArt
@@ -253,6 +255,7 @@ Item {
             width: Math.ceil(gauge.radius * 0.78) + 18; height: 18
             onWidthChanged: requestPaint()
             onPaint: {
+            if (gauge.roundDial) return
             const ctx = getContext("2d")
             ctx.reset()
             ctx.clearRect(0, 0, width, height)

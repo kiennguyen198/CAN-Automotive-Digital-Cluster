@@ -9,21 +9,20 @@ Rectangle {
     readonly property var measure: navigation ? navigation.turnDistance.split(" ") : []
     implicitWidth: Math.max(compact ? 132 : 159, Math.min(compact ? 215 : 308,
         Math.max(streetName.implicitWidth, distance.implicitWidth) + textStart + 14))
-    implicitHeight: compact ? 53 : 66
-    readonly property int textStart: compact ? 52 : 65
-    radius: compact ? 11 : 14
+    implicitHeight: compact ? 55 : 67
+    readonly property int textStart: compact ? 56 : 69
+    radius: compact ? 15 : 19
     color: navigation ? navigation.panel : "#ffffff"
     border.color: navigation ? navigation.overlayBorder : "transparent"
-    ManeuverArrow {
-        x: cue.compact ? 9 : 11; anchors.verticalCenter: parent.verticalCenter
-        width: cue.compact ? 32 : 40; height: width
-        direction: cue.navigation ? cue.navigation.turnDirection : 0
-        tint: cue.navigation ? cue.navigation.routeInk : "#286ce3"
-    }
     Rectangle {
-        x: cue.textStart - 9; anchors.verticalCenter: parent.verticalCenter
-        width: 1; height: cue.compact ? 26 : 33
-        color: cue.border.color
+        x: cue.compact ? 6 : 7; anchors.verticalCenter: parent.verticalCenter
+        width: cue.compact ? 42 : 51; height: width; radius: cue.compact ? 11 : 14
+        color: cue.navigation && cue.navigation.night ? "#1d3349" : "#eaf2ff"
+        ManeuverArrow {
+            anchors.centerIn: parent; width: parent.width * .84; height: width
+            direction: cue.navigation ? cue.navigation.turnDirection : 0
+            tint: cue.navigation && cue.navigation.night ? "#95cdff" : "#1e5dcc"
+        }
     }
     Column {
         x: cue.textStart; anchors.verticalCenter: parent.verticalCenter
@@ -47,7 +46,7 @@ Rectangle {
         }
         Text {
             id: streetName
-            width: parent.width; text: cue.street; elide: Text.ElideRight
+            width: parent.width; text: cue.street; textFormat: Text.PlainText; elide: Text.ElideRight
             font.pixelSize: cue.compact ? 13 : 15
             color: cue.navigation ? cue.navigation.secondaryInk : "#4d6171"
         }

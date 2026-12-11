@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Theater touch controls",
+  "version": "1.2",
+  "content_scripts": [{
+    "matches": ["https://www.tiktok.com/*"],
+    "js": ["swipe.js"],
+    "css": ["swipe.css"],
+    "run_at": "document_start"
+  }]
+}

@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv
+.qt-webengine
+*.before-*
+.collab/captures/
+.collab/logs/
+videos/*.mp4
+models/*.bin
+models/porsche/*.glb

@@ -21,3 +21,4 @@
 | 17 | 01/12 | feat: add media transport and volume controls | MediaTransport.qml, MediaVolume.qml |
 | 18 | 01/12 | feat: integrate Theater home and browser | TheaterHome.qml, TheaterBrowser.qml |
 | 19 | 01/12 | feat: expose display and device settings | EditionSettings.qml |
+| 20 | 11/12 | feat: add compact dashboard media controls | CE437-Dashboard-Island.mp4 |

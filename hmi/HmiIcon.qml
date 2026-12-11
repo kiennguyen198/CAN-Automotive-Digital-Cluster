@@ -8,6 +8,8 @@ Canvas {
     onKindChanged: requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
+    onAvailableChanged: if (available) requestPaint()
+    onVisibleChanged: if (visible && available) requestPaint()
 
     onPaint: {
         const ctx = getContext("2d")
@@ -21,6 +23,60 @@ Canvas {
         ctx.lineJoin = "round"
         ctx.beginPath()
         switch (kind) {
+        case "sun":
+            ctx.arc(12,12,4.7,0,2*Math.PI)
+            for (let k=0;k<8;k++) {
+                const phi=k*Math.PI/4
+                ctx.moveTo(12+7.65*Math.cos(phi),12+7.65*Math.sin(phi))
+                ctx.lineTo(12+10.4*Math.cos(phi),12+10.4*Math.sin(phi))
+            }
+            break
+        case "wifi":
+            for (const r of [14.4,10.1,5.8]) {
+                const start=1.235*Math.PI
+                ctx.moveTo(12+r*Math.cos(start),20+r*Math.sin(start))
+                ctx.arc(12,20,r,start,1.765*Math.PI)
+            }
+            ctx.moveTo(13,19);ctx.arc(12,19,1,0,2*Math.PI)
+            break
+        case "bt":
+            ctx.moveTo(5.5,6);ctx.lineTo(17.5,16.5);ctx.lineTo(11.5,21.5);ctx.lineTo(11.5,2.5)
+            ctx.lineTo(17.5,7.5);ctx.lineTo(5.5,18)
+            break
+        case "browser-back":
+            ctx.moveTo(20,12); ctx.lineTo(4,12)
+            ctx.moveTo(11,5); ctx.lineTo(4,12); ctx.lineTo(11,19)
+            break
+        case "reload":
+            ctx.arc(12,12,8,0.08*Math.PI,1.77*Math.PI)
+            ctx.moveTo(18.2,2.4); ctx.lineTo(18.2,7.2); ctx.lineTo(13.4,7.2)
+            break
+        case "return":
+            ctx.moveTo(14.5,5.25);ctx.lineTo(7.75,12);ctx.lineTo(14.5,18.75)
+            break
+        case "star":
+        case "star-fill":
+            for (let i=0; i<10; ++i) {
+                const angle=-Math.PI/2 + i*Math.PI/5
+                const r=i%2 ? 5.2 : 10
+                if (i===0) ctx.moveTo(12,2.5)
+                else ctx.lineTo(12+Math.cos(angle)*r,12.5+Math.sin(angle)*r)
+            }
+            ctx.closePath()
+            if (kind==="star-fill") ctx.fill()
+            break
+        case "broadcast":
+            ctx.moveTo(12,12); ctx.lineTo(12,21)
+            ctx.moveTo(10,21); ctx.lineTo(14,21)
+            for (const r of [4, 8]) {
+                for (const side of [0, Math.PI]) {
+                    const start = side - 0.84
+                    ctx.moveTo(12+r*Math.cos(start),10+r*Math.sin(start))
+                    ctx.arc(12,10,r,start,side+0.84)
+                }
+            }
+            ctx.moveTo(13.5,10); ctx.arc(12,10,1.5,0,2*Math.PI)
+            break
         case "display":
             ctx.rect(2,4,20,14)
             ctx.moveTo(12,18); ctx.lineTo(12,21)
@@ -37,6 +93,31 @@ Canvas {
                 ctx.moveTo(16, 9); ctx.lineTo(22, 15); ctx.moveTo(22, 9); ctx.lineTo(16, 15)
             }
             break
+        case "skip-back":
+        case "skip-forward":
+            if (kind === "skip-back") { ctx.translate(24,0); ctx.scale(-1,1) }
+            for (const dx of [0,9.4]) {
+                ctx.moveTo(2+dx,6.2)
+                ctx.quadraticCurveTo(2+dx,4.5,3.6+dx,5.4)
+                ctx.lineTo(12.4+dx,11.1)
+                ctx.quadraticCurveTo(13.8+dx,12,12.4+dx,12.9)
+                ctx.lineTo(3.6+dx,18.6)
+                ctx.quadraticCurveTo(2+dx,19.5,2+dx,17.8)
+                ctx.closePath()
+            }
+            ctx.fill()
+            return
+        case "bars":
+            for (const x of [5.5,13.6]) {
+                ctx.moveTo(x+1.3,4); ctx.lineTo(x+3.7,4)
+                ctx.quadraticCurveTo(x+5,4,x+5,5.3)
+                ctx.lineTo(x+5,18.7); ctx.quadraticCurveTo(x+5,20,x+3.7,20)
+                ctx.lineTo(x+1.3,20);ctx.quadraticCurveTo(x,20,x,18.7)
+                ctx.lineTo(x,5.3);ctx.quadraticCurveTo(x,4,x+1.3,4)
+                ctx.closePath()
+            }
+            ctx.fill()
+            return
         case "previous":
         case "next":
         case "play":

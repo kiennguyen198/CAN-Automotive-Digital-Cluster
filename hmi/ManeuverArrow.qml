@@ -7,6 +7,8 @@ Canvas {
     onTintChanged: requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
+    onAvailableChanged: if (available) requestPaint()
+    onVisibleChanged: if (visible && available) requestPaint()
     onPaint: {
         const c = getContext("2d")
         c.reset(); c.scale(width/60,height/60)

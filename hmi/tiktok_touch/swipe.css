@@ -1,0 +1,6 @@
+/* Only a focused video owns vertical swipes. Explore uses Chromium's native kinetic pan. */
+[data-e2e="browse-video"] { touch-action: pan-x pinch-zoom; }
+[data-e2e="browse-video"], [data-e2e="explore-item"], [data-e2e^="explore-hero-card"] {
+    user-select: none;
+    -webkit-user-drag: none;
+}

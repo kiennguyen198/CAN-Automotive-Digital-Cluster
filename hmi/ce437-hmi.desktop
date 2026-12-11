@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Porsche HMI V2
+Exec=/usr/bin/flock -n --close /run/user/1000/ce437-hmi.lock /home/pi/ce437-infotainment-v2/launch.sh --ui 2 --can can0 --standby
+Path=/home/pi/ce437-infotainment-v2
+Terminal=false
