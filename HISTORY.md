@@ -24,3 +24,4 @@
 | 20 | 11/12 | feat: add compact dashboard media controls | CE437-Dashboard-Island.mp4 |
 | 21 | 11/12 | feat: integrate Theater back navigation | CE437-Island-Back.mp4 |
 | 22 | 11/12 | feat: show incoming calls over media | CE437-Island-Media-Calls.mp4 |
+| 23 | 11/12 | feat: keep VOV controls visible during guidance | CE437-VOV-Dashboard-Turn.mp4 |
