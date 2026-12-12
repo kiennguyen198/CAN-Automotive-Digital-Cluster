@@ -27,3 +27,4 @@
 | 23 | 11/12 | feat: keep VOV controls visible during guidance | CE437-VOV-Dashboard-Turn.mp4 |
 | 24 | 12/12 | feat: show destination weather forecast | Weather-V2, CE437-Weather-15s.mp4 |
 | 25 | 12/12 | feat: visualize music spectrum | MusicSpectrum.qml |
+| 26 | 12/12 | perf: tune startup and dashboard transitions | V2-Startup-20261212, Pi-Perf-1212 |
