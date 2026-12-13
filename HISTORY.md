@@ -30,3 +30,4 @@
 | 26 | 12/12 | perf: tune startup and dashboard transitions | V2-Startup-20261212, Pi-Perf-1212 |
 | 27 | 13/12 | fix: guard stale CAN frames and drain bursts | can_feed.py |
 | 28 | 13/12 | feat: monitor Bluetooth phone audio | ce437_phone_audio.py |
+| 29 | 13/12 | feat: refine Theater trailers and browser controls | TheaterTrailers.qml, TheaterBrowser.qml |
