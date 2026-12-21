@@ -32,3 +32,4 @@
 | 28 | 13/12 | feat: monitor Bluetooth phone audio | ce437_phone_audio.py |
 | 29 | 13/12 | feat: refine Theater trailers and browser controls | TheaterTrailers.qml, TheaterBrowser.qml |
 | 30 | 21/12 | feat: support UART GPS and phone NMEA over UDP | GPS-backup, gps_inputs.py |
+| 31 | 21/12 | feat: select GPS source in Settings | EditionSettings.qml, phone.png |
