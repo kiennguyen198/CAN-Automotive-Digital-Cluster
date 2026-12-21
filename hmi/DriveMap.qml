@@ -10,18 +10,22 @@ import "edition2" as Edition
 Item {
     id: drive
     objectName: "driveMap"
-    required property string gpsDevice
-    required property string tileHost
-    required property string routingHost
+    // Use the same context on first construction and on a cold start.
+    // Explicit properties remain overridable by a standalone test host.
+    property string gpsDevice: gpsPort
+    property string tileHost: mapTileHost
+    property string routingHost: mapRoutingHost
     property bool night: true
-    property bool edition2: false
+    property bool edition2: ApplicationWindow.window ? ApplicationWindow.window.edition2 : false
     readonly property color panel: night ? "#101c28" : "#ffffff"
     readonly property color ink: night ? "#eef5fa" : "#152635"
     readonly property color routeInk: night ? "#71bfff" : "#286ce3"
     readonly property color overlayBorder: night ? "#394b5b" : "#cbd3d7"
     readonly property color secondaryInk: night ? "#c0d0dc" : "#475d6c"
     readonly property geoCoordinate vehiclePosition: gpsPosition
-    property geoCoordinate gpsPosition
+    readonly property bool previewAtUit: localPreview && !gpsDevice
+    // Demo position on a routable segment at UIT, within the 45 m match radius.
+    property geoCoordinate gpsPosition: previewAtUit ? QtPositioning.coordinate(10.87028, 106.803402) : QtPositioning.coordinate()
     property geoCoordinate destination
     property bool seenFix: false
     property bool timedOut: false
@@ -86,6 +90,7 @@ Item {
     property string nextInstruction: ""
     readonly property string turnDistance: metersToTurn < 0 ? "" : metersToTurn < 1000 ? metersToTurn + " m" : (metersToTurn / 1000).toFixed(1) + " km"
     property bool compact: false
+    property size vectorViewport: Qt.size(0, 0)
     property bool routeOverview: false
     onRouteOverviewChanged: { browsing = false; Qt.callLater(camera) }
     property geoCoordinate junction
@@ -93,14 +98,33 @@ Item {
     onWidthChanged: Qt.callLater(camera)
     onHeightChanged: Qt.callLater(camera)
     property string gear: ""
-    Core.Settings { id: navPrefs; category: "Navigation"; property bool muteVoice: false }
-    property alias muted: navPrefs.muteVoice
+    property real speedKmh: -1
+    readonly property int advanceMeters: speedKmh > 80 ? 500 : speedKmh >= 40 ? 200 : 100
+    readonly property int finalMeters: speedKmh > 80 ? 50 : speedKmh >= 40 ? 30 : 20
+    property bool departurePending: false
+    property int chainedStep: -1
+    property double lastRerouteTime: -Infinity
+    Core.Settings {
+        id: navPrefs
+        category: "Navigation"
+        Component.onCompleted: {
+            drive.muted = String(value("muteVoice", false)) === "true"
+            drive.voicePrefsReady = true
+        }
+    }
+    property int pickRevision: 0
+    property bool voiceSuspended: false
+    onVoiceSuspendedChanged: if (!voiceSuspended) Qt.callLater(updateGuidance)
+    property bool voicePrefsReady: false
+    property bool muted: false
     property real course: -1
     property bool browsing: false
     property int announcedStep: -1
+    property int nearStep: -1
     property int turnDirection: 0
     readonly property string turnArrow: ["•","↑","↗","↗","→","↱","↶","↶","↰","←","↖","↖"][turnDirection] || "↑"
-    signal guidanceRequested(string phrase)
+    signal guidanceRequested(int direction, int meters, string instruction, int following, string followingText)
+    signal navigationStatus(string event, int heading)
     signal cancelSpeech()
     function camera() {
         if (!routeReady || browsing || !visible || width < 1 || height < 1) return
@@ -113,7 +137,8 @@ Item {
             map.alignCoordinateToPoint(junction, Qt.point(width * (edition2 ? 0.62 : 0.5),height * 0.37))
         } else if (gear === "P" || routeOverview) {
             map.bearing = 0
-            map.fitViewportToMapItems([routeLine, vehicleMarker, destinationMarker])
+            map.fitViewportToMapItems(vehiclePosition.isValid ? [routeLine, vehicleMarker, destinationMarker]
+                                                               : [routeLine, destinationMarker])
         } else if (gear === "D" && vehiclePosition.isValid) {
             map.bearing = course >= 0 ? course : 0
             const turnAhead = edition2 && onRoute && metersToTurn >= 0
@@ -122,13 +147,19 @@ Item {
             map.alignCoordinateToPoint(vehiclePosition, Qt.point(width / 2, height * 0.67))
         }
     }
-    onVisibleChanged: if (visible) Qt.callLater(camera)
+    onVisibleChanged: { ++pickRevision; if (visible) Qt.callLater(camera) }
     onCourseChanged: if (edition2 && gear === "D") Qt.callLater(camera)
     onGearChanged: { offRouteSamples = 0; browsing = false; Qt.callLater(camera); updateGuidance(); if (gear !== "D") cancelSpeech() }
-    onMutedChanged: if (muted) cancelSpeech()
+    onMutedChanged: {
+        if (voicePrefsReady) navPrefs.setValue("muteVoice", muted)
+        if (muted) cancelSpeech()
+        else updateGuidance()
+    }
     function indexRoute() {
         nextSegment = 0
         announcedStep = -1
+        nearStep = -1
+        chainedStep = -1
         routeProgress = -1
         matchedFix = QtPositioning.coordinate()
         onRoute = false
@@ -174,29 +205,72 @@ Item {
             metersToTurn = Math.round(distance)
             junction = m.position
             turnDirection = m.direction
-            if (gear === "D" && !muted && distance <= 220 && announcedStep !== i) {
-                announcedStep = i
-                const prefix = distance < 30 ? "" : "In " + Math.round(distance / 10) * 10 + " meters. "
-                guidanceRequested(prefix + nextInstruction)
-            }
+            if (gear === "D" && !muted && !voiceSuspended && onRoute)
+                announceTurn(steps, i, distance)
             return
         }
         nextInstruction = ""
         metersToTurn = -1
         junction = QtPositioning.coordinate()
     }
+
+    function announceTurn(steps, i, distance) {
+        const maneuver = steps[i].maneuver
+        const arrival = /\b(arrive|arrived|destination)\b/i.test(maneuver.instructionText)
+        if (arrival)
+            distance = Math.max(distance, vehiclePosition.distanceTo(maneuver.position))
+        const finalDistance = arrival ? 12 : finalMeters
+        const movingMetersPerSecond = Math.max(2, speedKmh / 3.6)
+        if (departurePending) {
+            departurePending = false
+            if (distance > advanceMeters + 4 * movingMetersPerSecond) {
+                const vertex = pathMeters.findIndex(d => d >= routeProgress + 20)
+                const angle = vertex < 0 ? NaN : vehiclePosition.azimuthTo(routePath[vertex])
+                navigationStatus("depart", isFinite(angle) ? Math.round(angle / 45) % 8 : -1)
+            }
+        }
+        if (distance > advanceMeters) return
+        const near = distance <= finalDistance
+        const advanced = announcedStep === i || chainedStep === i
+        if (nearStep === i || (advanced && (!near || (!arrival && maneuver.direction <= 1)))) return
+        // A late first fix can leave too little driving time for two separate prompts.
+        if (near || (!arrival && distance - finalDistance < movingMetersPerSecond * 4))
+            nearStep = i
+        const wasAnnounced = announcedStep === i
+        announcedStep = i
+        let following = -1, followingText = ""
+        const next = steps[i + 1]
+        const gap = maneuverMeters[i + 1] - maneuverMeters[i]
+        const chainDistance = Math.min(90, Math.max(25, movingMetersPerSecond * 5))
+        if (!wasAnnounced && next && maneuver.direction > 1 && next.maneuver.direction > 1 &&
+                !arrival && !/\b(arrive|arrived|destination)\b/i.test(next.maneuver.instructionText) &&
+                maneuverMeters[i] >= 0 && gap > 0 && gap <= chainDistance) {
+            following = next.maneuver.direction
+            followingText = next.maneuver.instructionText
+            chainedStep = i + 1
+        }
+        guidanceRequested(maneuver.direction, near ? 0 : Math.round(distance),
+                          maneuver.instructionText, following, followingText)
+    }
     property int offRouteSamples: 0
     function matchPosition() {
-        onRoute = false
         const path = routePath
-        if (!vehiclePosition.isValid || path.length < 2) return
+        if (!vehiclePosition.isValid || path.length < 2) { onRoute = false; return }
         const scaleX = 111320 * Math.cos(vehiclePosition.latitude * Math.PI / 180)
         const delta = matchedFix.isValid ? matchedFix.distanceTo(vehiclePosition) : 0
         const window = Math.max(75, 2 * delta + 35)
         let bestScore = Infinity, bestProgress = -1
-        for (let i = 1; i < path.length; i++) {
+        let first = 1
+        if (routeProgress > window) {
+            let end = path.length
+            while (first < end) {
+                const mid = Math.floor((first + end) / 2)
+                if (pathMeters[mid] < routeProgress - window) first = mid + 1
+                else end = mid
+            }
+        }
+        for (let i = first; i < path.length; i++) {
             // At a crossing, favour a reachable point on the same part of the route.
-            if (routeProgress >= 0 && pathMeters[i] < routeProgress - window) continue
             if (routeProgress >= 0 && pathMeters[i - 1] > routeProgress + window) break
             const ax = (path[i-1].longitude - vehiclePosition.longitude) * scaleX
             const ay = (path[i-1].latitude - vehiclePosition.latitude) * 111320
@@ -217,29 +291,39 @@ Item {
     onVehiclePositionChanged: {
         matchPosition()
         if (gear !== "D" || !routeReady || !vehiclePosition.isValid || onRoute) offRouteSamples = 0
-        else if (++offRouteSamples >= 3) queueRoute()
+        else if (++offRouteSamples >= 3) {
+            queueRoute()
+            if (!muted && !voiceSuspended && Date.now() - lastRerouteTime > 15000) {
+                lastRerouteTime = Date.now()
+                navigationStatus("reroute", -1)
+            }
+        }
         updateGuidance()
         if (gear === "D") camera()
     }
-    onRouteReadyChanged: { cancelSpeech(); indexRoute(); updateGuidance() }
+    onRouteReadyChanged: { if (!routeReady) cancelSpeech(); indexRoute(); updateGuidance() }
 
     function chooseDestination(coordinate) {
+        ++pickRevision
         if (!coordinate.isValid)
             return
         browsing = false
+        departurePending = true
+        lastRerouteTime = -Infinity
         destination = coordinate
         queueRoute()
     }
 
     function chooseAt(point) {
-        if (!edition2 || vectorMap.title !== "Map ready") {
+        if (!edition2 || mapStartup.useBasic || vectorMap.title !== "Map ready") {
             chooseDestination(map.toCoordinate(point))
             return
         }
         // Pick against the visible vector camera, including its pitch and padding.
+        const revision = ++pickRevision
         const pixel = JSON.stringify([point.x, point.y])
         vectorMap.runJavaScript("map.unproject(" + pixel + ").toArray()", function(coordinate) {
-            if (coordinate && coordinate.length === 2)
+            if (drive && drive.visible && !drive.compact && revision === drive.pickRevision && coordinate && coordinate.length === 2)
                 drive.chooseDestination(QtPositioning.coordinate(coordinate[1], coordinate[0]))
         })
     }
@@ -294,7 +378,7 @@ Item {
         id: requestDelay
         interval: 400
         onTriggered: {
-            if (!drive.vehiclePosition.isValid)
+            if (!drive.vehiclePosition.isValid || !drive.destination.isValid)
                 return
             query.waypoints = [drive.vehiclePosition, drive.destination]
             routeDeadline.start()
@@ -320,30 +404,57 @@ Item {
             PluginParameter { name: "nmea.source"; value: "serial:" + drive.gpsDevice }
             PluginParameter { name: "nmea.baudrate"; value: 9600 }
             onPositionChanged: {
-                if (!position.coordinate.isValid)
-                    return
-                const regainedFix = !drive.gpsPosition.isValid
-                drive.course = position.directionValid && position.speedValid && position.speed >= 1.5 ? position.direction : -1
-                drive.gpsPosition = position.coordinate
-                fixDeadline.restart()
-                if (!drive.seenFix) {
-                    drive.seenFix = true
-                    map.center = drive.gpsPosition
-                    map.zoomLevel = 15
-                }
-                if (regainedFix && drive.destination.isValid && !drive.routeReady && routes.status !== RouteModel.Loading)
-                    drive.queueRoute()
+                if (position.coordinate.isValid)
+                    drive.acceptFix(position.coordinate, position.directionValid && position.speedValid && position.speed >= 1.5 ? position.direction : -1)
             }
         }
+    }
+    readonly property bool dualGps: typeof gpsInputs !== "undefined" && !!gpsInputs && !gpsDevice && !localPreview
+    Connections {
+        target: drive.dualGps ? gpsInputs : null
+        function onFix(lat, lon, heading) {
+            drive.acceptFix(QtPositioning.coordinate(lat, lon), heading)
+        }
+        function onLost() { fixDeadline.stop(); drive.clearFix() }
+        Component.onCompleted: if (drive.dualGps) gpsInputs.current()
+    }
+    function acceptFix(point, heading) {
+        const regainedFix = !drive.gpsPosition.isValid
+        drive.course = heading
+        drive.gpsPosition = point
+        fixDeadline.restart()
+        if (!drive.seenFix) {
+            drive.seenFix = true
+            map.center = drive.gpsPosition
+            map.zoomLevel = 15
+        }
+        if (regainedFix && drive.destination.isValid && !drive.routeReady && routes.status !== RouteModel.Loading)
+            drive.queueRoute()
+    }
+    function clearFix() {
+        gpsPosition = QtPositioning.coordinate()
+        course = -1
+        cancelSpeech()
     }
 
     Timer {
         id: fixDeadline
         interval: 5000
         onTriggered: {
-            drive.gpsPosition = QtPositioning.coordinate()
-            drive.queueRoute()
+            // Keep the downloaded path and last progress through a tunnel.
+            // An invalid fix already clears the marker, match and next turn.
+            drive.clearFix()
         }
+    }
+
+    // The compact viewport crops the full map. Keep a pending pin in view
+    // without moving the full map, inventing a fix or disturbing a saved route.
+    Binding {
+        target: map
+        property: "center"
+        when: drive.edition2 && drive.compact && drive.destination.isValid
+              && !drive.vehiclePosition.isValid && !drive.routeReady
+        value: drive.destination
     }
 
     Map {
@@ -351,8 +462,9 @@ Item {
         objectName: "nativeDriveMap"
         anchors.fill: parent
         plugin: osm
+        opacity: drive.edition2 && !mapStartup.useBasic ? 0 : 1
         activeMapType: supportedMapTypes[supportedMapTypes.length - 1]
-        layer.enabled: drive.night
+        layer.enabled: drive.night && opacity > 0
         layer.effect: ShaderEffect { fragmentShader: "navigation-night.frag.qsb" }
         copyrightsVisible: false
         color: "#dfe8de"
@@ -363,12 +475,25 @@ Item {
         TapHandler {
             enabled: !drive.compact
             gesturePolicy: TapHandler.DragThreshold
-            onTapped: (eventPoint) => drive.chooseAt(eventPoint.position)
+            // The card can shrink before this passive handler receives the release.
+            property bool pressedOnForecast: false
+            function overForecast(pos) {
+                const forecast = forecastLoader.item
+                return !!forecast && forecast.coversPoint(map, pos)
+            }
+            onPressedChanged: if (pressed) pressedOnForecast = overForecast(point.position)
+            onTapped: (eventPoint) => {
+                if (!pressedOnForecast && !overForecast(eventPoint.position))
+                    drive.chooseAt(eventPoint.position)
+            }
         }
 
         DragHandler {
             enabled: !drive.compact
             target: null
+            onActiveChanged: if (active && !drive.browsing && drive.edition2 && drive.gear === "D" && drive.vehiclePosition.isValid) {
+                map.center = drive.vehiclePosition
+            }
             onTranslationChanged: (delta) => { drive.browsing = true; map.pan(-delta.x, -delta.y) }
         }
 
@@ -379,6 +504,8 @@ Item {
             property geoCoordinate anchor
             grabPermissions: PointerHandler.TakeOverForbidden
             onActiveChanged: {
+                if (active && !drive.browsing && drive.edition2 && drive.gear === "D" && drive.vehiclePosition.isValid)
+                    map.center = drive.vehiclePosition
                 if (active) drive.browsing = true
                 if (active)
                     anchor = map.toCoordinate(centroid.position, false)
@@ -457,9 +584,22 @@ Item {
     WebEngineView {
         id: vectorMap
         objectName: "vectorDriveMap"
-        anchors.fill: parent
+        // Preserve the Chromium surface across full/compact transitions. The
+        // dashboard card clips the centered view, so its local camera scale
+        // stays the same without reallocating a WebGL buffer on every tap.
+        anchors.centerIn: parent
+        width: drive.edition2 && drive.vectorViewport.width > 0 ? drive.vectorViewport.width : drive.width
+        height: drive.edition2 && drive.vectorViewport.height > 0 ? drive.vectorViewport.height : drive.height
+        backgroundColor: drive.edition2 ? (drive.night ? "#19242e" : "#eff0eb") : "white"
         enabled: false
-        opacity: title === "Map ready" ? 1 : 0
+        opacity: drive.edition2 ? (mapStartup.useBasic ? 0 : 1) : (title === "Map ready" ? 1 : 0)
+        onRenderProcessTerminated: {
+            // Keep the existing route, vehicle and touch coordinates on the native map.
+            if (drive.edition2) {
+                ++drive.pickRevision
+                mapStartup.useBasic = true
+            }
+        }
         url: Qt.resolvedUrl(drive.edition2 ? "vector-map.html?ui=2" : "vector-map.html")
         settings.localContentCanAccessRemoteUrls: true
         property var viewState: [map.center.longitude, map.center.latitude, map.zoomLevel - 1, map.bearing,
@@ -468,24 +608,71 @@ Item {
             drive.edition2 && drive.gear === "D" && drive.course >= 0 ? drive.course - map.bearing : null,
             drive.edition2 && drive.gear === "D" && drive.routeReady && drive.course >= 0 &&
                 drive.vehiclePosition.isValid && !drive.browsing && !drive.compact && !drive.routeOverview,
-            drive.edition2 ? drive.completedFraction : 0]
-        function syncView() { if (title === "Map ready") runJavaScript("updateView("+JSON.stringify(viewState)+")") }
+            drive.edition2 ? drive.completedFraction : 0,
+            drive.edition2 && drive.gear === "D" && drive.routeReady && drive.vehiclePosition.isValid &&
+                !drive.browsing && !drive.compact && !drive.routeOverview]
+        function canSync() { return title === "Map initialized" || title === "Map ready" }
+        function syncView() { if (canSync()) runJavaScript("updateView("+JSON.stringify(viewState)+")") }
         function syncRoute() {
-            if (title !== "Map ready") return
+            if (!canSync()) return
             const coords = []
             const path = drive.routeReady ? routes.get(0).path : []
             for (let i = 0; i < path.length; i++) coords.push([path[i].longitude,path[i].latitude])
             runJavaScript("updateRoute("+JSON.stringify(coords)+")")
         }
-        onTitleChanged: { syncRoute(); syncView() }
+        onTitleChanged: {
+            if (title === "Map ready" && drive.edition2)
+                mapStartup.useBasic = false
+            syncRoute()
+            syncView()
+        }
         onViewStateChanged: Qt.callLater(syncView)
         Connections { target: drive; function onRouteReadyChanged() { Qt.callLater(vectorMap.syncRoute) } }
+        onWidthChanged: if (drive.edition2) Qt.callLater(syncView)
+        onHeightChanged: if (drive.edition2) Qt.callLater(syncView)
+    }
+
+    Rectangle {
+        id: mapStartup
+        objectName: "mapStartup"
+        anchors.fill: parent
+        z: 10
+        property bool useBasic: false
+        property bool delayed: false
+        visible: drive.edition2 && vectorMap.title !== "Map ready" && !useBasic
+        color: drive.night ? "#151d29" : "#f1f4f6"
+        // Block destination picks on the full map while loading. In the
+        // cluster the entire card remains a shortcut to Navigation.
+        MouseArea { anchors.fill: parent; enabled: !drive.compact }
+        Timer {
+            interval: 10000
+            running: mapStartup.visible && !mapStartup.delayed
+            onTriggered: mapStartup.delayed = true
+        }
+        Column {
+            anchors.centerIn: parent
+            spacing: 10
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: mapStartup.delayed ? "Map is taking longer to load" : "Loading map…"
+                color: drive.secondaryInk
+            }
+            Basic.Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: mapStartup.delayed && !drive.compact
+                text: "Use basic map"
+                onClicked: mapStartup.useBasic = true
+            }
+        }
     }
 
     Rectangle {
         id: guidanceBanner
+        objectName: "gpsStatusBanner"
+        MouseArea { anchors.fill: parent; enabled: !drive.compact; preventStealing: true }
         readonly property bool turning: !!drive.nextInstruction && (!drive.edition2 || (drive.gear === "D" && !drive.routeOverview))
-        visible: !drive.compact && (!drive.edition2 || !drive.vehiclePosition.isValid && !turning)
+        visible: (!drive.compact && !drive.edition2) ||
+                 (drive.edition2 && !drive.vehiclePosition.isValid && !turning && (!drive.compact || drive.routeReady))
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.margins: 14
@@ -520,10 +707,12 @@ Item {
             anchors.verticalCenterOffset: maneuver.visible ? 15 : 0
             elide: Text.ElideRight
             text: guidanceBanner.turning ? drive.nextInstruction.replace(/^.*? onto /i,"")
+                : drive.seenFix && !drive.vehiclePosition.isValid ? "GPS signal lost"
+                : drive.previewAtUit ? "UIT · Preview"
                 : drive.vehiclePosition.isValid ? "GPS connected"
-                : !drive.gpsDevice ? "GPS not connected"
+                : !drive.gpsDevice && !drive.dualGps ? "GPS not connected"
                 : receiver.item && receiver.item.sourceError !== PositionSource.NoError ? "GPS unavailable"
-                : drive.seenFix ? "GPS signal lost" : "Waiting for GPS"
+                : "Waiting for GPS"
             color: maneuver.visible ? "white" : drive.ink
             font.pixelSize: maneuver.visible ? 17 : 14
             font.weight: Font.DemiBold
@@ -544,7 +733,7 @@ Item {
         objectName: "routeArrival"
         visible: drive.edition2 && !drive.compact && drive.routeReady
         anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 12
-        width: tripRow.implicitWidth + 30 + 62; height: 55; radius: 13
+        width: tripRow.implicitWidth + 30 + 62; height: 57; radius: 18
         color: drive.panel; border.color: drive.overlayBorder
         MouseArea { anchors.fill: parent }
         Row {
@@ -552,15 +741,15 @@ Item {
             x: 15; anchors.verticalCenter: parent.verticalCenter; spacing: 12
             Column {
                 Text { text: drive.arrivalTime; color: drive.ink; font.pixelSize: 20; font.weight: Font.DemiBold }
-                Text { text: "Arrival"; color: drive.night ? "#acc1c9" : "#495d69"; font.pixelSize: 11 }
+                Text { text: "Arrival"; color: drive.secondaryInk; font.pixelSize: 12 }
             }
-            Rectangle { width: 1; height: 25; anchors.verticalCenter: parent.verticalCenter; color: drive.night ? "#455562" : "#cbd5da" }
+            Rectangle { width: 1; height: 25; anchors.verticalCenter: parent.verticalCenter; color: drive.overlayBorder }
             Column {
                 Text {
                     text: (drive.remainingSeconds > 0 && drive.remainingSeconds < 30 ? "<1" : Math.round(drive.remainingSeconds / 60)) + " min"
                     color: drive.night ? "#9de0c6" : "#12684d"; font.pixelSize: 16; font.weight: Font.DemiBold
                 }
-                Text { text: drive.remainingDistance; color: drive.ink; font.pixelSize: 13 }
+                Text { text: drive.remainingDistance; color: drive.secondaryInk; font.pixelSize: 13; font.weight: Font.Medium }
             }
         }
         Rectangle {
@@ -614,7 +803,7 @@ Item {
         visible: drive.edition2 && !drive.compact
         anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 12
         width: 50; height: (drive.destination.isValid ? 3 : 2) * 46 + 4
-        radius: 15; color: drive.panel; border.color: drive.overlayBorder
+        radius: 21; color: drive.panel; border.color: drive.overlayBorder
         MouseArea { anchors.fill: parent }
         Repeater {
             model: drive.destination.isValid ? 2 : 1
@@ -699,8 +888,26 @@ Item {
             border.color: endRoute.visualFocus ? drive.routeInk : drive.overlayBorder
         }
         onClicked: {
+            drive.cancelSpeech()
+            ++drive.pickRevision
+            drive.departurePending = false
             drive.destination = QtPositioning.coordinate()
             drive.queueRoute()
+        }
+    }
+    // Forecast is opt-in and specific to the parked preview, never the CAN screen.
+    Loader {
+        id: forecastLoader
+        readonly property real actionX: arrival.x + arrival.width + 8
+        anchors.fill: parent
+        active: drive.edition2 && localPreview && drive.visible && !drive.compact &&
+                !drive.voiceSuspended && drive.routeReady && drive.destination.isValid &&
+                drive.vehiclePosition.isValid && drive.gear === "P" && drive.speedKmh === 0 &&
+                drive.width >= Math.max(448, actionX + 164) && drive.height >= 165 && typeof arrivalWeather !== "undefined" && !!arrivalWeather
+        sourceComponent: Edition.ArrivalForecast {
+            navigation: drive
+            service: arrivalWeather
+            keyPosition: forecastLoader.actionX
         }
     }
     MapAction {
@@ -727,6 +934,6 @@ Item {
         color: drive.ink
         font.pixelSize: 11
         background: Rectangle { radius: 6; color: drive.panel }
-        onLinkActivated: link => Qt.openUrlExternally(link)
+        onLinkActivated: link => { if (typeof windowed === "undefined" || windowed) Qt.openUrlExternally(link) }
     }
 }
