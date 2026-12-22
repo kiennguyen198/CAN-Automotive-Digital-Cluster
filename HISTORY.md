@@ -33,3 +33,4 @@
 | 29 | 13/12 | feat: refine Theater trailers and browser controls | TheaterTrailers.qml, TheaterBrowser.qml |
 | 30 | 21/12 | feat: support UART GPS and phone NMEA over UDP | GPS-backup, gps_inputs.py |
 | 31 | 21/12 | feat: select GPS source in Settings | EditionSettings.qml, phone.png |
+| 32 | 22/12 | docs: document PB7 keypad wiring and lamp connections | Wiring/keypad-b7.svg, led-ce437.svg |
