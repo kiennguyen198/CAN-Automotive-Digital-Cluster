@@ -35,3 +35,4 @@
 | 31 | 21/12 | feat: select GPS source in Settings | EditionSettings.qml, phone.png |
 | 32 | 22/12 | docs: document PB7 keypad wiring and lamp connections | Wiring/keypad-b7.svg, led-ce437.svg |
 | 33 | 22/12 | docs: index physical bench demonstrations | Demo22/VID_20261222_*.mp4 |
+| 34 | 23/12 | fix: refine iPhone call notifications and audio routing | ce437_ancs.py, pi_controls.py |
