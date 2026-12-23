@@ -1,0 +1,56 @@
+﻿CE437  /  Màn hình xe trên Raspberry Pi 5
+Bản 2   •   23.12.2026
+
+CE437-Pi5.mp4     04:34
+Dùng khi cần demo HMI liền mạch. Mặc định phát tiếng hệ thống trên Pi.
+00:00,0   Khởi động, xe 3D, cửa và dây an toàn
+00:28,5   Đèn, chuyển số và tốc độ mô phỏng
+01:09,1   Chọn đích từ UIT, dự báo và chỉ đường
+01:44,8   Spotify, tua nhạc trên Dynamic Island
+02:06,6   VOV Giao thông, bản đồ và kết thúc dẫn đường
+02:37,2   Theater và các trang trailer
+03:12,7   Tìm và phát YouTube, mở TikTok Explore
+03:46,8   Video ngoại tuyến tự dừng khi chuyển sang R
+04:06,5   Cảnh báo nhiệt độ, độ ẩm và cửa xe
+04:23,9   Đèn xe và màn hình chờ
+
+CE437-Settings.mp4     04:41
+Có thêm thao tác đổi giao diện sáng và tối. Tên Wi-Fi hiển thị như trên Pi.
+Mặc định phát tiếng Pi cùng nhạc nền nhẹ.
+00:00,0   Khởi động, xe 3D, cửa và dây an toàn
+00:28,5   Đèn, chuyển số và tốc độ mô phỏng
+01:09,1   Chuyển sang giao diện sáng
+01:13,2   Chọn đích từ UIT, dự báo và chỉ đường
+01:48,9   Spotify, tua nhạc trên Dynamic Island
+02:10,6   VOV Giao thông, bản đồ và kết thúc dẫn đường
+02:41,3   Theater và các trang trailer
+03:16,8   Tìm và phát YouTube, mở TikTok Explore
+03:50,9   Video ngoại tuyến tự dừng khi chuyển sang R
+04:10,6   Cảnh báo nhiệt độ, độ ẩm và cửa xe
+04:28,0   Giao diện tối, đèn xe và màn hình chờ
+
+Cả hai bản đều có hai đường âm thanh và phụ đề tiếng Việt có thể bật trong trình phát như VLC.
+Nếu dựng lại bằng phần mềm khác, dùng tệp SRT trùng tên trong Phu-de.
+
+CLIP RIÊNG
+Dashboard-lien-mach.mp4     01:13
+Bật nguồn, xoay xe, cửa, dây an toàn, đèn, vào số, thay đổi tốc độ, đỗ xe và tắt khóa điện.
+Quay trong một lượt, chỉ cắt đầu và cuối, giữ tiếng hệ thống.
+
+UIT-VOV1.mp4     00:38
+Chọn tuyến từ UIT, mở dự báo và nghe lời chỉ dẫn giữa lúc VOV1 đang phát.
+
+Clips chứa 10 đoạn trong bản 04:34 theo đúng thứ tự. Trong Doi-giao-dien, chèn 02B sau 02 và thay 10 bằng 10B để dựng bản 04:41. Mỗi đoạn dùng tiếng gốc, một số cảnh không phát âm thanh. Anh-bao-cao chứa 26 ảnh trích từ màn hình.
+
+PHẠM VI DEMO
+Hình ảnh và tiếng hệ thống ghi trực tiếp trên Raspberry Pi 5. Tín hiệu nút bấm, số, tốc độ, cảm biến và vị trí xuất phát UIT được mô phỏng trong Preview. Phần bản đồ chọn đích tại chỗ. Phần thử phần cứng STM32, keypad, CAN và cuộc gọi được trình bày riêng.
+Hai bản dài ghép nhiều lượt quay theo tốc độ thực, vì vậy đồng hồ trên giao diện có thể nhảy phút tại điểm nối. Video xuất H.264 800 × 480, 60 khung hình/giây, âm thanh AAC 48 kHz.
+
+NỘI DUNG TRONG ỨNG DỤNG
+• Nhạc Spotify do Sơn Tùng M-TP trình bày. Radio phát VOV Giao thông TP.HCM và VOV1.
+• YouTube hiển thị The Green Hornet - Porsche 992 GT3 RS | 4K của Niterun. TikTok hiển thị trang Khám phá.
+• Netflix, Apple TV, Disney+ và Prime Video hiển thị danh sách trailer trong Theater.
+• Video sóng biển trích Santa Rosa Island Waves, Blervis, CC0.
+  https://commons.wikimedia.org/wiki/File:Santa_Rosa_Island_Waves.webm
+• Bản đồ © OpenStreetMap contributors. Tính tuyến bằng OSRM trong phiên quay.
+  https://www.openstreetmap.org/copyright
