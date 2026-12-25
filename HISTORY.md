@@ -37,3 +37,4 @@
 | 33 | 22/12 | docs: index physical bench demonstrations | Demo22/VID_20261222_*.mp4 |
 | 34 | 23/12 | fix: refine iPhone call notifications and audio routing | ce437_ancs.py, pi_controls.py |
 | 35 | 23/12 | docs: index Pi screen captures and simulated route demo | PiSolo23/Ban2 |
+| 36 | 25/12 | docs: add final presentation and demo references | final-20261225 |
