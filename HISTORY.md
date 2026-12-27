@@ -45,3 +45,4 @@
 | 41 | 27/12 | fix: order Spotify writes and verify saved receiver | trial-dot-v2, spotify.html |
 | 42 | 27/12 | fix: serialize manual pause and discard superseded song requests | trial-dot-v3, spotify.html |
 | 43 | 27/12 | fix: bound token refresh and allow explicit retries | trial-dot-v3, spotify.html |
+| 44 | 27/12 | test: cover Spotify focus, device selection and timeouts | dot_review/v3_independent |

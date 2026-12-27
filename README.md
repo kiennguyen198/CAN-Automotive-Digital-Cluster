@@ -12,3 +12,7 @@ Lịch sử tái dựng từ tài liệu, bản sao và video của nhóm. Cả 
 - GPS NEO hoặc iPhone, âm thanh Bluetooth ThinkPlus K3 Pro.
 
 Các chương trình trong firmware/bench là bài thử từng phần. Không dùng chúng làm firmware cuối cho sơ đồ PB7.
+
+## Bản CAN trước trợ lý giọng nói
+
+Mốc 14–19 trích tệp từ bản sao 01/12. Mốc 20–34 ghép theo chức năng đến bản HMI ChiaSe26 đầy đủ. Mốc 44 là ứng viên trial-dot-v3. Xem [hướng dẫn HMI](hmi/README.md). Chạy `node tests/verify_v3.cjs` để thử Spotify bằng dữ liệu giả lập. Cần kiểm tra phần cứng riêng.
