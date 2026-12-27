@@ -43,3 +43,4 @@
 | 39 | 27/12 | fix: guard reverse mode and close stale file dialogs | trial-dot-v2, Main.qml |
 | 40 | 27/12 | fix: preserve call focus during PipeWire outages | trial-dot-v2, ce437_phone_audio.py |
 | 41 | 27/12 | fix: order Spotify writes and verify saved receiver | trial-dot-v2, spotify.html |
+| 42 | 27/12 | fix: serialize manual pause and discard superseded song requests | trial-dot-v3, spotify.html |

@@ -236,13 +236,13 @@ async function access(){
 // compensating PAUSE before a newer, explicit playback request may reach Spotify.
 // Emergency focus PAUSE remains independent so it can stop current sound at once.
 const connectWrites=new Map();
-let focusPausePending=null;
+let focusPausePending=null,playbackIntent=0;
 function connectTarget(path){
  return path.startsWith('me/player/') ? new URLSearchParams(path.split('?')[1]||'').get('device_id') : null;
 }
 async function api(path,method='GET',body,revision=focusRevision){
  const target=connectTarget(path);
- if(method==='GET'||path.startsWith('me/player/pause')||!target)
+ if(method==='GET'||!target)
   return requestApi(path,method,body,revision);
  const previous=connectWrites.get(target);
  const ordered=(async()=>{
@@ -256,9 +256,9 @@ async function api(path,method='GET',body,revision=focusRevision){
  try{return await ordered}
  finally{if(connectWrites.get(target)===ordered)connectWrites.delete(target)}
 }
-async function requestApi(path,method,body,revision){
+async function requestApi(path,method,body,revision,focusStop=false){
  const bearer=await access();
- if(method!=='GET'&&!path.startsWith('me/player/pause')&&(window.hmiBlocked||revision!==focusRevision))throw Error('Playback interrupted.');
+ if(method!=='GET'&&!focusStop&&(window.hmiBlocked||revision!==focusRevision))throw Error('Playback interrupted.');
  // An unresponsive Connect read must not hold the refresh lock forever.
  // Never replay a write on timeout, especially a skip or a seek.
  if(method==='GET' && Date.now()<backoffUntil)throw Error('Spotify is busy. Try again shortly.');
@@ -271,7 +271,9 @@ async function requestApi(path,method,body,revision){
   if(!target||target!==carDevice)return;
   // Do not replay the uncertain write; issue a best-effort stop only to the
   // confirmed car device. Any newer queued PLAY follows this PAUSE.
-  try{await api('me/player/pause?device_id='+encodeURIComponent(target),'PUT')}
+  // Bypass the write lane for the stop that completes the current lane entry;
+  // otherwise it would wait on itself. Explicit user PAUSE remains ordered.
+  try{await requestApi('me/player/pause?device_id='+encodeURIComponent(target),'PUT',undefined,focusRevision,true)}
   finally{afterCommand()}
  }
  try{
@@ -514,8 +516,11 @@ function renderTracks(tracks,heading,empty){
    length.textContent=stamp(t.duration_ms);length.dateTime='PT'+Math.floor(t.duration_ms/1000)+'S';btn.append(length);
   }
   btn.onclick=action(async()=>{
-   const revision=focusRevision;
-   await api('me/player/play'+(await dest()),'PUT',await trackContext(t),revision);
+    if(window.hmiBlocked)return;
+    const revision=focusRevision,intent=++playbackIntent;
+    const target=await dest(),context=await trackContext(t);
+    if(intent!==playbackIntent)return;
+    await api('me/player/play'+target,'PUT',context,revision);
    afterCommand()
   });
   if(heading!=='Search results')return btn;
@@ -675,12 +680,17 @@ for(const [id,cmd] of [['prev','previous'],['next','next']])el(id).onclick=actio
 el('toggle').onclick=action(async()=>{
  if(window.hmiBlocked||el('toggle').disabled)return;
  el('toggle').disabled=true;
- const revision=focusRevision;
+ const revision=focusRevision,intent=++playbackIntent;
  try{
  const target=await dest(), id=el('devices').value, state=await api('me/player');
+  if(intent!==playbackIntent)return;
  if(state?.item && state.device?.id===id){
-  if(state.is_playing) await api('me/player/pause'+target,'PUT');
-  else await api('me/player/play'+target,'PUT',{...await trackContext(state.item),position_ms:state.progress_ms||0},revision);
+  if(state.is_playing) await api('me/player/pause'+target,'PUT',undefined,revision);
+   else{
+    const context=await trackContext(state.item);
+    if(intent!==playbackIntent)return;
+    await api('me/player/play'+target,'PUT',{...context,position_ms:state.progress_ms||0},revision);
+   }
  }else{
   const list=(picks?.length?picks:saved).filter(t=>t?.uri);
   if(!list.length){
@@ -688,7 +698,9 @@ el('toggle').onclick=action(async()=>{
    list.push(...data.tracks.items.filter(t=>t?.uri))
   }
   if(!list.length)throw Error('Search for a song and select it to start playback.');
-  await api('me/player/play'+target,'PUT',await trackContext(list[Math.min(pickIndex,list.length-1)]),revision);
+  const context=await trackContext(list[Math.min(pickIndex,list.length-1)]);
+  if(intent!==playbackIntent)return;
+  await api('me/player/play'+target,'PUT',context,revision);
  }
  afterCommand()
  }finally{el('toggle').disabled=false}
@@ -714,7 +726,7 @@ window.hmiControl=actionName=>{
    try{
     const state=await api('me/player');
     if(state?.is_playing&&state.device?.id===id && (window.hmiBlocked||revision===focusRevision))
-     await api('me/player/pause?device_id='+encodeURIComponent(id),'PUT')
+     await requestApi('me/player/pause?device_id='+encodeURIComponent(id),'PUT',undefined,revision,true)
    }finally{pauseBusy=false;afterCommand()}
   })();
   focusPausePending=pausing;
