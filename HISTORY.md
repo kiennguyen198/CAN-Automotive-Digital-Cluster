@@ -42,3 +42,4 @@
 | 38 | 27/12 | fix: stop Theater on transient gear changes and stop radio on power-off | trial, app.py + Main.qml |
 | 39 | 27/12 | fix: guard reverse mode and close stale file dialogs | trial-dot-v2, Main.qml |
 | 40 | 27/12 | fix: preserve call focus during PipeWire outages | trial-dot-v2, ce437_phone_audio.py |
+| 41 | 27/12 | fix: order Spotify writes and verify saved receiver | trial-dot-v2, spotify.html |

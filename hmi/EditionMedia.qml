@@ -191,7 +191,7 @@ Item {
         onLoaded: {
             item.night = Qt.binding(() => media.host.night)
             item.hmiAwake = Qt.binding(() => !media.host.startOverlayVisible)
-            item.playbackBlocked = Qt.binding(() => media.host.callFocus || media.host.radioPlaying
+            item.playbackBlocked = Qt.binding(() => media.host.callFocus || media.host.standbyRequested || media.host.radioPlaying
                 || media.host.radioNotice === "Connecting..." || !!(previewRadioRelay && previewRadioRelay.loading)
                 || media.host.videoSession || (media.host.theaterOpen && media.host.theaterView === "web"))
             item.inTheater = Qt.binding(() => media.host.theaterOpen && media.host.theaterView === "home")

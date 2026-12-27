@@ -232,22 +232,67 @@ async function access(){
  await refreshing;
  }return session.getItem('access')
 }
+// Order Connect writes for each device. A revoked PLAY must finish its
+// compensating PAUSE before a newer, explicit playback request may reach Spotify.
+// Emergency focus PAUSE remains independent so it can stop current sound at once.
+const connectWrites=new Map();
+let focusPausePending=null;
+function connectTarget(path){
+ return path.startsWith('me/player/') ? new URLSearchParams(path.split('?')[1]||'').get('device_id') : null;
+}
 async function api(path,method='GET',body,revision=focusRevision){
+ const target=connectTarget(path);
+ if(method==='GET'||path.startsWith('me/player/pause')||!target)
+  return requestApi(path,method,body,revision);
+ const previous=connectWrites.get(target);
+ const ordered=(async()=>{
+  if(previous)await previous.catch(()=>{});
+  if(window.hmiBlocked||revision!==focusRevision)throw Error('Playback interrupted.');
+  // A focus PAUSE already in flight can otherwise stop this newer PLAY.
+  while(focusPausePending)await focusPausePending;
+  return requestApi(path,method,body,revision);
+ })();
+ connectWrites.set(target,ordered);
+ try{return await ordered}
+ finally{if(connectWrites.get(target)===ordered)connectWrites.delete(target)}
+}
+async function requestApi(path,method,body,revision){
  const bearer=await access();
  if(method!=='GET'&&!path.startsWith('me/player/pause')&&(window.hmiBlocked||revision!==focusRevision))throw Error('Playback interrupted.');
  // An unresponsive Connect read must not hold the refresh lock forever.
  // Never replay a write on timeout, especially a skip or a seek.
  if(method==='GET' && Date.now()<backoffUntil)throw Error('Spotify is busy. Try again shortly.');
- const controller=method==='GET'?new AbortController():null;
- const timer=controller?setTimeout(()=>controller.abort(),6500):0;
+ const play=method==='PUT'&&path.startsWith('me/player/play?');
+ const controller=new AbortController();
+ const timer=controller?setTimeout(()=>controller.abort(),method==='GET'?6500:12000):0;
+ const revoked=()=>window.hmiBlocked||revision!==focusRevision;
+ async function stopRevokedPlay(){
+  const target=connectTarget(path);
+  if(!target||target!==carDevice)return;
+  // Do not replay the uncertain write; issue a best-effort stop only to the
+  // confirmed car device. Any newer queued PLAY follows this PAUSE.
+  try{await api('me/player/pause?device_id='+encodeURIComponent(target),'PUT')}
+  finally{afterCommand()}
+ }
  try{
-  const res=await fetch('https://api.spotify.com/v1/'+path,{method,signal:controller?.signal,headers:{Authorization:'Bearer '+bearer,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  let res;
+  try{
+   res=await fetch('https://api.spotify.com/v1/'+path,{method,signal:controller?.signal,headers:{Authorization:'Bearer '+bearer,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  }catch(error){
+   // A network error/timeout does not prove the server rejected PLAY.
+   if(play&&revoked())await stopRevokedPlay().catch(()=>{});
+   throw error
+  }
+  if(res.ok && play && revoked()){
+   await stopRevokedPlay();
+   throw Error('Playback interrupted.');
+  }
   if(res.status===429){backoffUntil=Date.now()+1000*(Number(res.headers.get('Retry-After'))||30);throw Error('Spotify is busy. Try again shortly.')}
   if(!res.ok){const data=await res.json().catch(()=>({}));throw Error(data.error?.message || 'Spotify returned '+res.status)}
   if(method!=='GET'||res.status===204)return null;
   return await res.json()
  }catch(error){
-  if(controller?.signal.aborted)throw Error('Spotify is taking longer than usual. Try again.');
+  if(controller.signal.aborted)throw Error(method==='GET'?'Spotify is taking longer than usual. Try again.':'Spotify did not confirm the command. Check playback before retrying.');
   throw error
  }finally{clearTimeout(timer)}
 }
@@ -329,28 +374,21 @@ async function savePiDevice(device,automatic=false){
  if(!automatic)say('Raspberry Pi 5 saved.')
 }
 async function openLocalPlayer(){
- const before=await devices();
+ await devices();
  if(el('devices').value)return;
- const ids=new Set(before.map(d=>d.id));
  if(window.hmiBlocked)return;
  const r=await fetch('/open-player',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({background:true})});
  if(!r.ok)throw Error('Could not open Spotify on this Pi.');
- const {launched}=await r.json();
- // A fresh browser session can rotate its Connect ID. Never adopt a
- // pre-existing device or an ambiguous set of players from another room.
- for(const delay of (launched ? [900,1400,2000,2800,3600,3500,3500] : [900,1400,2000,2800,3600])){
+ // A browser name does not identify a physical host. Only reuse confirmed IDs.
+ // Keep the cold-boot/slow Chromium discovery window even if launch was
+ // previously requested by the service; an already running receiver can still register late.
+ for(const delay of [900,1400,2000,2800,3600,3500,3500]){
   await new Promise(resolve=>setTimeout(resolve,delay));
-  const now=await devices();
+  if(window.hmiBlocked)return;
+  await devices();
   if(el('devices').value)return;
-  const fresh=now.filter(d=>!ids.has(d.id));
-  if(launched&&fresh.length===1&&fresh[0].type?.toLowerCase()==='computer'
-    && /^web player \(chrom(?:e|ium)\)$/i.test(fresh[0].name)){
-    const local=await fetch('/local-player',{cache:'no-store'});
-    if(local.ok && (await local.json()).running && !el('devices').value)
-     await savePiDevice(fresh[0].id,true);
-    return
-  }
  }
+ throw Error('Choose this Pi under Playback device and save it once.');
 }
 async function dest(){
  if(window.hmiBlocked)throw Error('Playback interrupted.');
@@ -511,12 +549,12 @@ async function refreshPlayback(){
  stateBusy=true;
  try{
   if(!lastDevices)await devices();
-  const id=el('devices').value,state=id?await api('me/player'):null;
+  const id=el('devices').value,state=(id||(window.hmiBlocked&&carDevice))?await api('me/player'):null;
   if(id!==el('devices').value)return;
   const here=state && id && state.device?.id===id;
   const current=here?state.item:null,playing=!!(current&&state.is_playing);
   const key=(id||'')+'|'+(current?.uri||'');
-  if(window.hmiBlocked && playing && id===carDevice)window.hmiControl('pause');
+  if(window.hmiBlocked && state?.is_playing && state.device?.id===carDevice)window.hmiControl('pause');
   if(current){
    preview=null;
    renderPlayer(current,playing,state)
@@ -668,15 +706,19 @@ window.hmiControl=actionName=>{
  if(el('music').hidden)return;
  if(actionName==='pause'){
   if(pauseBusy)return;
-  const id=el('devices').value;
-  if(!id||id!==carDevice)return;
+  const id=carDevice;
+  if(!id)return;
   pauseBusy=true;
-  action(async()=>{
+  const revision=focusRevision;
+  const pausing=action(async()=>{
    try{
     const state=await api('me/player');
-    if(state?.is_playing&&state.device?.id===id)await api('me/player/pause?device_id='+encodeURIComponent(id),'PUT')
+    if(state?.is_playing&&state.device?.id===id && (window.hmiBlocked||revision===focusRevision))
+     await api('me/player/pause?device_id='+encodeURIComponent(id),'PUT')
    }finally{pauseBusy=false;afterCommand()}
-  })();return
+  })();
+  focusPausePending=pausing;
+  pausing.finally(()=>{if(focusPausePending===pausing)focusPausePending=null});return
  }
  if(window.hmiBlocked)return;
  const key={play:'toggle',previous:'prev',next:'next'}[actionName];if(key)el(key).click()
