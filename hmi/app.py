@@ -130,6 +130,7 @@ class Dashboard(QObject):
     radioFocusReady = Signal(int, bool)
     kioskChanged = Signal()
     kioskFailed = Signal()
+    parkInterrupted = Signal(bool)
 
     @Slot()
     def pauseExternalSpotify(self):
@@ -626,10 +627,14 @@ class Dashboard(QObject):
         if identifier == DRIVE and size in (4, 5):
             speed, gear, flags = struct.unpack_from("<HBB", payload)
             if gear < 4 and speed <= 3000:
+                # Keep edges even when the last sample of this batch is P again.
+                gap = self.had_drive_data and now - self.last_drive >= 1
                 self.last_drive = now
                 welcome_supported = size == 5 and payload[4] <= 5
                 phase = payload[4] if welcome_supported else 0
                 parked = speed == 0 and gear == 0
+                off = not (flags & 1) and (self.data["ignition"] or self.data["speed"] < 0 or gap)
+                was_safe = self.data["parked"] and self.data["ignition"] and not self.data["welcomePhase"]
                 last = self.data["speed"]
                 stable_speed = last if speed and last > 0 and abs(speed - 10 * last) < 7 else round(speed / 10)
                 self.data.update(speed=stable_speed, gear="PRND"[gear], parked=parked,
@@ -637,6 +642,8 @@ class Dashboard(QObject):
                 self.moving = speed >= (5 if self.moving else 10)
                 for bit, name in enumerate(("ignition", "hazards", "beam", "left", "right", "door", "lowBeam")):
                     self.data[name] = bool(flags & (1 << bit))
+                if off or (was_safe and (gap or not parked or phase or not (flags & 1))):
+                    self.parkInterrupted.emit(bool(off))
                 pending = self.pending
                 if pending and pending.issued <= now < pending.deadline:
                     name, _ = VEHICLE_COMMANDS[pending.command]

@@ -95,6 +95,11 @@ ApplicationWindow {
     }
     Connections {
         target: dashboard
+        function onParkInterrupted(powerOff) {
+            if (!main.presentationReady) return
+            if (powerOff) main.stopForPowerOff()
+            else main.leaveTheater()
+        }
         function onRadioFocusReady(request, ready) {
             if (main.callFocus || request !== main.radioRequest || main.mediaTab !== 1) return
             main.radioNotice = ready ? "" : "Could not pause Spotify. Tap Play to retry."
@@ -231,9 +236,11 @@ ApplicationWindow {
             stopMedia()
         }
     }
-    onVideoAllowedChanged: {
-        if (!videoAllowed) { dashboard.closeTikTok(); tiktokError.close() }
-        if (!videoAllowed && page === 3 && mediaTab === 2) {
+    onVideoAllowedChanged: if (!videoAllowed) leaveTheater()
+    function leaveTheater() {
+        dashboard.closeTikTok()
+        tiktokError.close()
+        if (page === 3 && mediaTab === 2) {
             stopVideo()
             page = 0
             if (edition2) mediaTab = lastAudioTab
@@ -282,7 +289,8 @@ ApplicationWindow {
         nameFilters: ["Video files (*.mp4 *.m4v *.webm *.mkv *.mov)"]
         onAccepted: { main.videoFile = selectedFile; main.playVideo() }
     }
-    readonly property int shownPage: reverseViewPinned ? 0 : page
+    readonly property bool lostReverse: telemetry.signalInterrupted && lastKnownReverse
+    readonly property int shownPage: reverseViewPinned && !(lostReverse && (page === 4 || page === 2)) ? 0 : page
     readonly property var telemetry: dashboard.state
     readonly property var music: dashboard.media
     readonly property var tracks: dashboard.tracks
@@ -449,20 +457,20 @@ ApplicationWindow {
         previousSignalMode = signalMode
     }
 
+    function stopForPowerOff() {
+        if (music.playing) dashboard.playback()
+        stopMedia()
+        stopVideo()
+        leaveTheater()
+        dashboard.pauseExternalSpotify()
+        if (spotifyView) spotifyView.command("pause")
+    }
     onTelemetryChanged: {
         if (!telemetry || telemetry.speed < 0) {
             ignitionWasOn = false
             return
         }
         lastKnownReverse = telemetry.ignition && telemetry.gear === "R"
-        if (presentationReady && ignitionWasOn && !telemetry.ignition) {
-            if (music.playing) dashboard.playback()
-            stopVideo()
-            stopMedia()
-            dashboard.pauseExternalSpotify()
-            if (spotifyView) spotifyView.command("pause")
-            dashboard.closeTikTok()
-        }
         if (presentationReady && ignitionWasOn && !telemetry.ignition && telemetry.parked
                 && telemetry.welcomeSupported && !telemetry.left && !telemetry.right && !telemetry.hazards)
             mirrorFoldTimer.restart()
@@ -476,6 +484,8 @@ ApplicationWindow {
             return
         if (!standbyRequested)
             mirrorFoldTimer.stop()
+        else if (radioPlaying || radioStarting || music.playing || theaterOpen)
+            stopForPowerOff()
     }
     onDisplayStartupChanged: if (!displayStartup && !signalAvailable) welcomePlayed = false
     onWelcomeRequestedChanged: updateWelcome()
@@ -1888,7 +1898,7 @@ ApplicationWindow {
                         : main.mediaTab === 1 && mediaStream.playing ? radioPrefs.last
                         : main.music.playing && main.music.index >= 0 ? (main.tracks[main.music.index] || "") : ""
                     readonly property bool returnFromReverse: modelData === 0 && localPreview && main.reverseViewPinned
-                    enabled: !main.reverseViewPinned || returnFromReverse
+                    enabled: !main.reverseViewPinned || returnFromReverse || (main.lostReverse && (modelData === 4 || modelData === 0))
                     text: returnFromReverse ? "Return to P" : main.screens[modelData]
                     implicitHeight: 49
                     Layout.fillWidth: true

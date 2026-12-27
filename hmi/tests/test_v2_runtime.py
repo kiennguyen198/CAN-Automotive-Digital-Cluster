@@ -28,6 +28,7 @@ class Signals:
 
     def __init__(self):
         self.bus = self
+        self.parkInterrupted = unittest.mock.Mock()
         self.interface = "unit"
         self._last_state = False
         self.started = self.clock = 10.
