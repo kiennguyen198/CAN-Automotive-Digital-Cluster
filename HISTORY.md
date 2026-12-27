@@ -40,3 +40,4 @@
 | 36 | 25/12 | docs: add final presentation and demo references | final-20261225 |
 | 37 | 26/12 | test: record independent HMI audit findings | audit-20261226 |
 | 38 | 27/12 | fix: stop Theater on transient gear changes and stop radio on power-off | trial, app.py + Main.qml |
+| 39 | 27/12 | fix: guard reverse mode and close stale file dialogs | trial-dot-v2, Main.qml |

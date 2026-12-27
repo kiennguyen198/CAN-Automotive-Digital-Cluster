@@ -238,6 +238,7 @@ ApplicationWindow {
     }
     onVideoAllowedChanged: if (!videoAllowed) leaveTheater()
     function leaveTheater() {
+        closeFilmPicker()
         dashboard.closeTikTok()
         tiktokError.close()
         if (page === 3 && mediaTab === 2) {
@@ -283,14 +284,22 @@ ApplicationWindow {
         }
         onPlayingChanged: if (!mediaStream.playing) main.theaterAudio = false
     }
+    readonly property bool canChooseFilm: theaterOpen && videoAllowed && !callFocus && !startOverlayVisible
+    onCanChooseFilmChanged: if (!canChooseFilm) closeFilmPicker()
+    function closeFilmPicker() {
+        if (chooseFilm && chooseFilm.visible) chooseFilm.close()
+    }
     FileDialog {
         id: chooseFilm
         title: "Select a video"
         nameFilters: ["Video files (*.mp4 *.m4v *.webm *.mkv *.mov)"]
-        onAccepted: { main.videoFile = selectedFile; main.playVideo() }
+        onAccepted: {
+            if (!main.canChooseFilm || !dashboard.parkedNow()) return
+            main.videoFile = selectedFile
+            main.playVideo()
+        }
     }
-    readonly property bool lostReverse: telemetry.signalInterrupted && lastKnownReverse
-    readonly property int shownPage: reverseViewPinned && !(lostReverse && (page === 4 || page === 2)) ? 0 : page
+    readonly property int shownPage: reverseViewPinned ? 0 : page
     readonly property var telemetry: dashboard.state
     readonly property var music: dashboard.media
     readonly property var tracks: dashboard.tracks
@@ -845,6 +854,7 @@ ApplicationWindow {
     readonly property bool callFocus: ringing || phoneVoice
     onCallFocusChanged: {
         if (!callFocus) return
+        closeFilmPicker()
         dashboard.stopGuidance()
         if (music.playing) dashboard.playback()
         stopVideo()
@@ -1898,7 +1908,7 @@ ApplicationWindow {
                         : main.mediaTab === 1 && mediaStream.playing ? radioPrefs.last
                         : main.music.playing && main.music.index >= 0 ? (main.tracks[main.music.index] || "") : ""
                     readonly property bool returnFromReverse: modelData === 0 && localPreview && main.reverseViewPinned
-                    enabled: !main.reverseViewPinned || returnFromReverse || (main.lostReverse && (modelData === 4 || modelData === 0))
+                    enabled: !main.reverseViewPinned || returnFromReverse
                     text: returnFromReverse ? "Return to P" : main.screens[modelData]
                     implicitHeight: 49
                     Layout.fillWidth: true
@@ -2261,7 +2271,7 @@ ApplicationWindow {
         visible: main.theaterOpen
         host: main
         player: mediaStream
-        onBrowse: chooseFilm.open()
+        onBrowse: if (main.canChooseFilm && dashboard.parkedNow()) chooseFilm.open()
     }
 
 }
