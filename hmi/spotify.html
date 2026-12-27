@@ -214,17 +214,27 @@ const loginStore=/QtWebEngine/i.test(navigator.userAgent)?localStorage:sessionSt
 const refreshKey=()=>'spotify-refresh-'+client;
 function b64(bytes){return btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')}
 async function token(params){
- const res=await fetch('https://accounts.spotify.com/api/token',{method:'POST',body:new URLSearchParams({...params,client_id:client})});
- if(!res.ok){
-  const data=await res.json().catch(()=>({}));
-  if(params.grant_type==='refresh_token' && data.error==='invalid_grant'){
-   forgetAccount();
-   throw Error('Spotify access expired. Link your account to search here.');
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),12000);
+ try{
+  const res=await fetch('https://accounts.spotify.com/api/token',{method:'POST',signal:controller.signal,body:new URLSearchParams({...params,client_id:client})});
+  if(!res.ok){
+   const data=await res.json().catch(()=>({}));
+   if(controller.signal.aborted)throw Error('Spotify sign-in timed out. Try again.');
+   if(params.grant_type==='refresh_token' && data.error==='invalid_grant'){
+    forgetAccount();
+    throw Error('Spotify access expired. Link your account to search here.');
+   }
+   throw Error('Could not reach Spotify or renew access. Try again.');
   }
-  throw Error('Could not reach Spotify or renew access. Try again.');
- }
- const t=await res.json();session.setItem('access',t.access_token);session.setItem('expires',Date.now()+t.expires_in*1000);
- if(t.refresh_token)loginStore.setItem(refreshKey(),t.refresh_token);
+  const t=await res.json();
+  if(controller.signal.aborted)throw Error('Spotify sign-in timed out. Try again.');
+  session.setItem('access',t.access_token);session.setItem('expires',Date.now()+t.expires_in*1000);
+  if(t.refresh_token)loginStore.setItem(refreshKey(),t.refresh_token);
+ }catch(error){
+  if(controller.signal.aborted)throw Error('Spotify sign-in timed out. Try again.');
+  throw error;
+ }finally{clearTimeout(timer)}
 }
 async function access(){
  if(Date.now()+45000 > Number(session.getItem('expires'))){
