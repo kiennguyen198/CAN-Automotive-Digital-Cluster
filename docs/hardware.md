@@ -10,6 +10,8 @@ Sơ đồ tín hiệu của bàn thử dùng CANable không cách ly. Hai đầu
 
 Cột C4 dùng PB7. Các chương trình trong `firmware/bench` là bài thử từng phần, có thể dùng sơ đồ chân cũ. Không nạp chúng như firmware hoàn chỉnh của bàn thử PB7.
 
+[Firmware ECU PB7](../firmware/ecu-pb7/)
+
 ![Ma trận phím và các chân STM32](../hardware/keypad-b7-monochrome.svg)
 
 [Mở bản vẽ keypad draw.io](../hardware/keypad-b7.drawio)

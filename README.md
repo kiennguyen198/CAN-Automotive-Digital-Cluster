@@ -101,7 +101,7 @@ https://github.com/user-attachments/assets/dd3f5f38-ef83-48e5-a92e-7a7f625e0192
 ## 4. Chạy và kiểm thử
 
 - [Hướng dẫn chạy HMI trên Pi và chế độ Preview](hmi/README.md)
-- [Firmware STM32](firmware/bench/) · [Phần cứng và STL](hardware/)
+- [Firmware STM32 PB7](firmware/ecu-pb7/) · [Mã thử từng phần](firmware/bench/) · [Phần cứng và STL](hardware/)
 - `node tests/verify_v3.cjs`: kiểm thử tự động Spotify bằng dữ liệu giả lập.
 
 Video demo minh họa các bản trước đợt sửa V3. Bản V3 ở repo cần được kiểm tra lại trên phần cứng. Ảnh Preview không phải bằng chứng truyền CAN vật lý.
