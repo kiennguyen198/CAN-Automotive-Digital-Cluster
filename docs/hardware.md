@@ -30,7 +30,9 @@ Cột C4 dùng PB7. Các chương trình trong `firmware/bench` là bài thử t
 
 ## Thử mất CAN
 
-![Cảnh báo CAN lost trong video bàn thử](demo/can-lost.png)
+![Ảnh chụp trực tiếp màn hình Raspberry Pi 5 khi mất tín hiệu CAN trong Preview](demo/can-lost.png)
+
+*Ảnh chụp màn hình Pi 5 (800 × 480), mô phỏng mất tín hiệu CAN bằng Preview. Không phải ảnh quay lại màn hình.*
 
 Khi ngắt truyền, kiểm tra dòng CAN lost và dấu gạch thay cho tốc độ. Sau khi khôi phục kết nối, đối chiếu tốc độ với biến trở. Dây nối lỏng tại SN65HVD230 từng làm gián đoạn tín hiệu trên bàn thử.
 
