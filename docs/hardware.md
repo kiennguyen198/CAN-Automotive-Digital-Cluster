@@ -10,13 +10,13 @@ Sơ đồ tín hiệu của bàn thử dùng CANable không cách ly. Hai đầu
 
 Cột C4 dùng PB7. Các chương trình trong `firmware/bench` là bài thử từng phần, có thể dùng sơ đồ chân cũ. Không nạp chúng như firmware hoàn chỉnh của bàn thử PB7.
 
-![Ma trận phím và các chân STM32](../hardware/keypad-b7.svg)
+![Ma trận phím và các chân STM32](../hardware/keypad-b7-monochrome.svg)
 
 [Mở bản vẽ keypad draw.io](../hardware/keypad-b7.drawio)
 
 ## Cụm đèn
 
-![Đấu dây đèn trên bàn thử](../hardware/led-ce437.svg)
+![Đấu dây đèn trên bàn thử](../hardware/led-ce437-monochrome.svg)
 
 [Mở bản vẽ cụm LED draw.io](../hardware/led-ce437.drawio)
 
@@ -30,7 +30,7 @@ Cột C4 dùng PB7. Các chương trình trong `firmware/bench` là bài thử t
 
 ## Thử mất CAN
 
-![Ảnh chụp trực tiếp màn hình Raspberry Pi 5 khi mất tín hiệu CAN trong Preview](demo/can-lost.png)
+![Ảnh chụp trực tiếp màn hình Raspberry Pi 5 khi mất tín hiệu CAN trong Preview](demo/can-lost-pi-preview-20261227.png)
 
 *Ảnh chụp màn hình Pi 5 (800 × 480), mô phỏng mất tín hiệu CAN bằng Preview. Không phải ảnh quay lại màn hình.*
 

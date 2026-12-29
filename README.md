@@ -86,7 +86,7 @@ Kết nối iPhone ↔ Pi 5 ↔ loa/mic ThinkPlus qua HFP. Hiện cuộc gọi �
 
 | Đang nghe nhạc | Cuộc gọi đến | Đang đàm thoại |
 |---|---|---|
-| ![Dynamic Island khi nghe nhạc](docs/demo/call-01-music.png) | ![Thông báo cuộc gọi đến với nút nghe và từ chối](docs/demo/call-02-incoming.png) | ![Trạng thái đang đàm thoại](docs/demo/call-03-active.png) |
+| ![Dynamic Island khi nghe nhạc](docs/demo/call-r14-01-music.png) | ![Thông báo cuộc gọi đến với nút nghe và từ chối](docs/demo/call-r14-02-incoming.png) | ![Trạng thái đang đàm thoại](docs/demo/call-r14-03-active.png) |
 
 [Kiểm thử Bluetooth trên bàn thử](docs/hardware.md#thử-cuộc-gọi).
 
