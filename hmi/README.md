@@ -93,3 +93,7 @@ Bit cửa hiện tại biểu thị một đầu vào của mô hình. Hình min
 Gói 0x182 là phần bổ sung tùy chọn cho firmware. Đề xuất gửi mỗi 100 ms khi có tín hiệu từ khóa dây hoặc ghế. HMI nhắc dây khi khóa điện bật hoặc xe di chuyển và cả hai gói 0x180, 0x182 còn hiệu lực. Chỉ nhắc ghế phụ khi biết có người và dây chưa cài. Sau 1 giây thiếu gói 0x182 hợp lệ, trạng thái dây trở về chưa có dữ liệu.
 
 Ngưỡng tiện nghi trên mô hình là nhiệt độ ≤16 °C hoặc ≥35 °C và độ ẩm ≤30% hoặc ≥75% RH. Mỗi cảnh báo cần ba mẫu liên tiếp cùng trạng thái để bật hoặc tắt. Các mẫu được tính cách nhau tối thiểu 1,5 giây. Khi đã cảnh báo, giá trị phải trở lại sâu hơn 2 °C hoặc 5 điểm phần trăm RH vào khoảng bình thường để tránh nhấp nháy quanh ngưỡng. Mất dữ liệu hoặc nhận mã lỗi từ cảm biến sẽ xóa cảnh báo tương ứng và hiển thị dấu gạch.
+
+## Cấu hình Bluetooth ANCS riêng
+
+Địa chỉ Bluetooth không được lưu trong repository công khai. Nếu dùng thông báo cuộc gọi iPhone qua ANCS, lấy đường dẫn thiết bị đã ghép đôi trong BlueZ trên Pi (ví dụ từ `bluetoothctl devices Paired` hoặc `busctl tree org.bluez`), rồi đặt biến môi trường `CE437_ANCS_PHONE_PATH` thành đường dẫn thực tế trước khi chạy `sh launch.sh`. Nếu không đặt biến, helper không chọn điện thoại nào. Không đưa địa chỉ thiết bị, token hoặc cấu hình tài khoản thật vào Git.
