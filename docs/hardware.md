@@ -12,9 +12,13 @@ Cột C4 dùng PB7. Các chương trình trong `firmware/bench` là bài thử t
 
 ![Ma trận phím và các chân STM32](../hardware/keypad-b7.svg)
 
+[Mở bản vẽ keypad draw.io](../hardware/keypad-b7.drawio)
+
 ## Cụm đèn
 
 ![Đấu dây đèn trên bàn thử](../hardware/led-ce437.svg)
+
+[Mở bản vẽ cụm LED draw.io](../hardware/led-ce437.drawio)
 
 [Trở về video demo](../README.md)
 
