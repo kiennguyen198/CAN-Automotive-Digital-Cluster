@@ -84,7 +84,11 @@ https://github.com/user-attachments/assets/0a93de7d-3c9c-49c9-b6d6-80c277daecec
 
 Kết nối iPhone ↔ Pi 5 ↔ loa/mic ThinkPlus qua HFP. Hiện cuộc gọi đến, ưu tiên âm thanh đàm thoại và tạm dừng media. Đã thử nghe nói hai chiều với iPhone thật; đôi khi cần chọn đầu ra pi5 trên iPhone.
 
-![Thử cuộc gọi trên bàn thử](docs/demo/call.png)
+| Đang nghe nhạc | Cuộc gọi đến | Đang đàm thoại |
+|---|---|---|
+| ![Dynamic Island khi nghe nhạc](docs/demo/call-01-music.png) | ![Thông báo cuộc gọi đến với nút nghe và từ chối](docs/demo/call-02-incoming.png) | ![Trạng thái đang đàm thoại](docs/demo/call-03-active.png) |
+
+*Minh họa giao diện với thông tin người gọi mẫu. [Kiểm thử Bluetooth trên bàn thử](docs/hardware.md#thử-cuộc-gọi).*
 
 ### 07 — Cài đặt hệ thống (40,4 giây)
 
